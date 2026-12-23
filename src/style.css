@@ -124,7 +124,7 @@ img{max-width:100%;display:block}
 @keyframes drift{to{transform:translateY(-50%)}}
 .cover-veil{position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 30%,transparent) 0%,var(--bg) 62%)}
 .cover-body{position:relative;display:grid;gap:3cqh}
-.cover-title{font:900 clamp(56px,24cqw,140px)/.8 var(--disp);font-stretch:62%;letter-spacing:-.03em;white-space:nowrap}
+.cover-title{font:900 clamp(48px,21cqw,124px)/.8 var(--disp);font-stretch:62%;letter-spacing:-.03em;white-space:nowrap}
 .cover-year{font:900 clamp(80px,46cqw,260px)/.86 var(--disp);font-stretch:125%;letter-spacing:-.07em;color:var(--ac);white-space:nowrap}
 .avatar{width:14cqw;height:14cqw;border-radius:50%;object-fit:cover;border:3px solid var(--fg)}
 .who{display:flex;align-items:center;gap:3cqw;font:600 clamp(14px,4.2cqw,18px)/1.2 var(--text)}
