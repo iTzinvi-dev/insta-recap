@@ -182,6 +182,31 @@ export function sanitizeSummary(raw) {
     storyMonths: nums(S.storyMonths, 12, 12).slice(0, 12),
     unfollowMonths: S.unfollowMonths ? nums(S.unfollowMonths, 12, 12).slice(0, 12) : null,
     searches: arr(S.searches, 10).map((s) => str(s, 80)),
+    topics: arr(S.topics, 12).map((t) => str(t, 80)).filter(Boolean),
+    scroll: (() => {
+      const s = obj(S.scroll);
+      const streak = s.streak && typeof s.streak === 'object' ? s.streak : null;
+      const longest = s.longest && typeof s.longest === 'object' ? s.longest : null;
+      const rewatched = s.rewatched && typeof s.rewatched === 'object' ? s.rewatched : null;
+      return {
+        minutes: Math.max(0, num(s.minutes)),
+        meters: Math.max(0, num(s.meters)),
+        sessions: Math.max(0, int(s.sessions)),
+        watchDays: Math.max(0, int(s.watchDays)),
+        longest: longest ? { videos: Math.max(0, int(longest.videos)), minutes: Math.max(0, int(longest.minutes)) } : null,
+        streak: streak ? { days: Math.max(0, int(streak.days)), start: str(streak.start, 20), end: str(streak.end, 20) } : null,
+        rewatched: rewatched ? { visits: Math.max(0, int(rewatched.visits)), id: str(rewatched.id, 40) } : null,
+      };
+    })(),
+    followBack: (() => {
+      const f = obj(S.followBack);
+      return {
+        following: Math.max(0, int(f.following)),
+        mutual: Math.max(0, int(f.mutual)),
+        notBack: Math.max(0, int(f.notBack)),
+        examples: arr(f.examples, 3).map((h) => str(h, 40)).filter((h) => /^[A-Za-z0-9._]{1,30}$/.test(h)),
+      };
+    })(),
     music: arr(S.music, 8).map((m) => {
       const o = obj(m);
       return { title: str(o.title, 200), artist: str(o.artist, 200) };

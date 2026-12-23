@@ -12,6 +12,8 @@ This repository is a maintained fork of [Afterscroll](https://github.com/salmanf
 
 The explore dashboard is adapted from [Instagram Data Visualizer](https://github.com/journalismrelay/instagram-data-visualizer) by Journalism Relay Project, also MIT. See [licenses/instagram-data-visualizer-MIT.txt](licenses/instagram-data-visualizer-MIT.txt).
 
+Scroll cards for watch time, distance, streaks, rewatches, topics and follow-backs are adapted from [Scrollback](https://github.com/daredoole/scrollback), also MIT. See [licenses/scrollback-MIT.txt](licenses/scrollback-MIT.txt).
+
 ![Insta Recap — your Instagram Wrapped](public/og.png)
 
 Everything runs in your browser. The zip is never uploaded, there is no account and no AI, and the only server-side piece is an opt-in list of push addresses for app notifications (see [Notifications](#notifications)). Fonts are bundled with the page.
@@ -26,18 +28,27 @@ Independent project, not affiliated with Instagram or Meta.
 
 ## The cards
 
-The story has up to 23 cards in five chapters. Each card shows only when your export has enough data for it, so most people see fewer.
+The story has up to 32 cards in five chapters. Each card shows only when your export has enough data for it, so most people see fewer.
 
 | Chapter | Card | What it shows |
 |---|---|---|
 | Prologue | **Cover** | A moving wall of your own story photos (or your top hashtags, emoji and words), your handle and the year |
 | | **First message** | The first message you typed that year, as a chat bubble, with how many more followed |
 | The scroll | **Likes** | Every like as a dot, likes per day, and the share that were reels |
+| | **Videos watched** | How many videos the export still has, and the short window Instagram kept |
+| | **Time scrolling** | An estimate of hours or minutes, from the gaps between recorded views |
+| | **Distance** | Swipes turned into metres or kilometres, one phone screen per swipe |
+| | **Weekday** | The day of the week you did the most |
+| | **Streak** | Your longest run of days in a row |
+| | **Came back** | The reel you opened again on the most separate visits |
 | | **Clock** | Your activity around a 24-hour clock: your peak hour, how much happened between 10 PM and 4 AM, your quietest hour |
 | | **Year** | Likes, messages, saves and stories month by month; your loudest month and busiest single day |
 | | **Creators** | The account you liked most, the next five, how many accounts got a like, and the one you liked in the most separate months |
 | | **Tags** | The hashtags in your feed against the hashtags in what you saved |
 | | **Searches** | Your search history, typed out in a search bar |
+| | **Comment emoji** | The emoji that showed up most in comments you wrote |
+| | **Topics** | Topics Instagram filed you under, when the export includes them |
+| | **Follow back** | How many accounts you follow do not follow you back |
 | | **Audience** | Stories watched, with an estimate for the full year when Instagram kept only a few weeks; stories liked, polls answered, comments |
 | The inbox | **Inbox** | Every message as a day-by-day calendar, sent vs received, replies per message, silent days, your loudest day |
 | | **Person** | Your number one chat (or group chat), its share of your inbox, who carried it, and the next four |

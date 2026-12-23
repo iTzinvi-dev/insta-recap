@@ -1,6 +1,6 @@
 // Every extreme we could think of, as fake exports. Run them all with `npm run edge`, or open one in
 // the dev server with ?persona=<id>. Fields not given come from DEFAULTS in fakeExport.js.
-const quiet = { likes: 0, saved: 0, stories: 0, posts: 0, comments: 0, storyViews: 0, music: 0, searches: 0, ads: 0, dms: 0, threads: 0, followers: 0, newFollowers: 0, following: 0, newFollows: 0 };
+const quiet = { likes: 0, saved: 0, watched: 0, stories: 0, posts: 0, comments: 0, storyViews: 0, music: 0, searches: 0, ads: 0, topics: 0, dms: 0, threads: 0, followers: 0, newFollowers: 0, following: 0, newFollows: 0 };
 
 export const PERSONAS = {
   typical: {},

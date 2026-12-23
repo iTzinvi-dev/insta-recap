@@ -13,6 +13,7 @@
 import { fix, emojiIn, emojiKey, wordsIn, TAG_RE, SYSTEM_LINE, LAUGH_RE } from './text.js';
 import { createStyle } from './textstyle.js';
 import { htmlSource } from './html.js';
+import { estimateScroll, mostRewatched, longestStreak, followBack } from './scroll.js';
 
 export class ExportError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -27,11 +28,13 @@ const FILES = {
   following: F('following\\.json'),
   unfollowed: F('recently_unfollowed_(profiles|accounts)\\.json'), // accounts *you* unfollowed; Instagram never says who unfollowed you
   closeFriends: F('close_friends\\.json'),
-  liked: F('liked_posts\\.json'),
+  liked: F('liked_posts\\.json', 'liked_reels\\.json'),
   likedComments: F('liked_comments\\.json'),
-  saved: F('saved_posts\\.json'),
+  saved: F('saved_posts\\.json', 'saved_reels\\.json'),
   savedMusic: F('saved_music\\.json'),
-  watched: F('videos_watched\\.json'),
+  watched: F('videos_watched\\.json', 'reels_watched\\.json', 'reels_viewed\\.json'),
+  tagSearches: F('tag_searches\\.json'),
+  topics: F('your_topics\\.json', 'recommended_topics\\.json', 'reels_topics\\.json'),
   postsViewed: F('posts_viewed\\.json'),
   adsViewed: F('ads_viewed\\.json'),
   storyViews: F('stories_viewed\\.json'),
@@ -87,6 +90,13 @@ function hrefOf(x) {
 }
 const USER_RE = /^[A-Za-z0-9._]{1,30}$/;
 const RESERVED = new Set(['p', 'reel', 'reels', 'stories', 'tv', 'explore', 'accounts', 'direct', 'music', 'audio']);
+function handleOf(x) {
+  const direct = x?.string_list_data?.[0]?.value || lv(x, 'Username') || lv(x, 'Name');
+  if (direct && USER_RE.test(direct)) return direct;
+  if (typeof x?.title === 'string' && USER_RE.test(x.title)) return x.title;
+  const m = /instagram\.com\/(?:_u\/)?([A-Za-z0-9._]{1,30})(?:[/?#]|$)/.exec(x?.string_list_data?.[0]?.href || hrefOf(x));
+  return m && !RESERVED.has(m[1].toLowerCase()) ? m[1] : '';
+}
 function owner(x) {
   for (const it of x?.label_values || []) {
     if (it.title !== 'Owner') continue;
@@ -163,7 +173,7 @@ export async function load(src, progress = () => {}) {
   for (const key of keys) {
     progress({ step: 'files', done: k++, total: keys.length });
     const paths = src.find(FILES[key], NOT_HERE);
-    if (key === 'profile' || key === 'adCategories' || key === 'places') {
+    if (key === 'profile' || key === 'adCategories' || key === 'places' || key === 'topics') {
       raw[key] = paths.length ? await src.json(paths[0]) : null;
     } else {
       const items = [];
@@ -287,9 +297,18 @@ export function summarize(raw, { year, tz }) {
   const following = raw.following || [];
 
   // likes, watches, saves
-  const liked = activity('liked', 'likes');
-  const watched = activity('watched', 'watched', false);
-  const saved = activity('saved', 'saved');
+  const uniq = (items) => {
+    const seen = new Set();
+    return items.filter((x) => {
+      const key = `${tsOf(x)}|${hrefOf(x)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+  const liked = uniq(activity('liked', 'likes'));
+  const watched = uniq(activity('watched', 'watched', false));
+  const saved = uniq(activity('saved', 'saved'));
   const storyViews = activity('storyViews', 'storyViews', false);
   const storyLikes = activity('storyLikes', 'storyLikes');
   const emojiReacts = (raw.emojiReacts || []).filter((x) => inYear(tsOf(x)));
@@ -424,6 +443,18 @@ export function summarize(raw, { year, tz }) {
   // discovery and the ad profile
   const newest = (a, b) => tsOf(b) - tsOf(a);
   const searches = (raw.searches || []).filter((x) => !tsOf(x) || inYear(tsOf(x))).sort(newest).map((x) => smd(x, 'Search') || lv(x, 'Search') || fix(Object.values(x?.string_map_data || {})[0]?.value || '')).filter(Boolean);
+  for (const x of raw.tagSearches || []) {
+    if (tsOf(x) && !inYear(tsOf(x))) continue;
+    const tag = (smd(x, 'Search') || lv(x, 'Search') || owner(x) || '').replace(/^#/, '').toLowerCase();
+    if (tag) tagFeed.add(tag);
+  }
+  const topics = [...new Set(vecValues(raw.topics).map((t) => t.replace(/^#/, '')).filter(Boolean))].slice(0, 12);
+  const watchTimes = watched.map(tsOf).filter(Boolean);
+  const scroll = estimateScroll(watchTimes);
+  const rewatched = mostRewatched(watched.map((x) => ({ t: tsOf(x), url: hrefOf(x) })));
+  const watchDays = watchTimes.map((t) => dayKey(clock(t)));
+  const scrollStreak = longestStreak(watchDays.length ? watchDays : [...daily.keys()]);
+  const backs = followBack(followers, following, handleOf);
   const music = (raw.savedMusic || []).filter((x) => inYear(tsOf(x))).sort(newest).map((x) => ({ title: lv(x, 'Title'), artist: lv(x, 'Artist').replace(/;/g, ', ') })).filter((x) => x.title);
   const adCategories = [...new Set(vecValues(raw.adCategories))];
   const places = [...new Set(vecValues(raw.places))];
@@ -518,7 +549,17 @@ export function summarize(raw, { year, tz }) {
     unfollowMonths,
     searches: searches.slice(0, 10),
     music: music.slice(0, 8),
-    adCategories, places,
+    adCategories, places, topics,
+    scroll: {
+      minutes: scroll.minutes,
+      meters: scroll.meters,
+      sessions: scroll.sessions,
+      longest: scroll.longest,
+      streak: scrollStreak,
+      rewatched,
+      watchDays: new Set(watchDays).size,
+    },
+    followBack: backs,
     linkDomains: linkDomains.top(5, 'd'),
     // filled in by attachMedia
     storyMedia: pickedStories.map((s) => ({ uri: s.uri, src: null, date: short(tsOf(s)) })),

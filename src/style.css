@@ -236,6 +236,10 @@ img{max-width:100%;display:block}
 .strip img{height:30cqh;aspect-ratio:9/16;object-fit:cover;border-radius:3cqw}
 .strip-wrap{margin-inline:calc(var(--pad) * -1);overflow:hidden}
 @keyframes slideStrip{to{transform:translateX(-50%)}}
+.weekbars{display:grid;grid-template-columns:repeat(7,1fr);gap:1.6cqw;align-items:end;height:14cqh;margin-bottom:5cqw}
+.weekbars div{background:color-mix(in srgb,var(--fg) 30%,transparent);border-radius:1cqw 1cqw 0 0;transform-origin:bottom;position:relative}
+.weekbars div.pk{background:var(--ac)}
+.weekbars span{position:absolute;bottom:-5.2cqw;left:0;right:0;text-align:center;font:600 clamp(11px,2.8cqw,13px) var(--text);color:var(--soft)}
 .minibars{display:grid;grid-template-columns:repeat(12,1fr);gap:1.2cqw;align-items:end;height:11cqh;margin-bottom:5cqw}
 .minibars div{background:color-mix(in srgb,var(--fg) 30%,transparent);border-radius:1cqw 1cqw 0 0;transform-origin:bottom;position:relative}
 .minibars div.pk{background:var(--ac)}
