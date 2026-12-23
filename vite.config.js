@@ -35,6 +35,7 @@ export default defineConfig({
         guide: resolve(import.meta.dirname, 'instagram-data-export/index.html'),
         ai: resolve(import.meta.dirname, 'ai/index.html'),
         labPush: resolve(import.meta.dirname, 'lab/push/index.html'),
+        explore: resolve(import.meta.dirname, 'explore/index.html'),
       },
     },
   },

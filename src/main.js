@@ -223,6 +223,11 @@ function ready(years = []) {
   }));
   $('play').innerHTML = `Play my ${esc(D.year)} <span aria-hidden="true">→</span>`;
   $('play').onclick = () => startStory();
+  const explore = $('exploreReady');
+  if (explore) {
+    explore.hidden = !!D.fromLink;
+    explore.href = D.demo ? '/explore/?demo' : '/explore/';
+  }
   $('play').focus({ preventScroll: true });
   readyYears = years;
 }

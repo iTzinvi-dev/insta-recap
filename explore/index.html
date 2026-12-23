@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3efe6" />
+    <title>Explore your Instagram data | Insta Recap</title>
+    <meta name="description" content="Explore your Instagram data export on your device: likes, connections, posts, stories, ads and tracking. Nothing is uploaded." />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="explore-body">
+    <header class="ex-top">
+      <a class="ex-brand" href="/">Insta Recap</a>
+      <nav class="ex-top-nav" aria-label="Explore">
+        <a href="/">Wrapped story</a>
+        <a href="/?demo">Demo story</a>
+      </nav>
+    </header>
+
+    <main id="exLanding" class="ex-landing">
+      <p class="ex-kicker">Same export. A second way to look.</p>
+      <h1>Explore your Instagram data</h1>
+      <p class="ex-lede">Drop the zip Instagram gave you. Charts, connections, posts, stories, ads and tracking stay on this device.</p>
+      <div class="ex-drop" id="exDrop">
+        <button class="ex-btn" id="exPick" type="button">Choose zip</button>
+        <button class="ex-btn ghost" id="exPickDir" type="button">Choose folder</button>
+        <button class="ex-btn ghost" id="exDemo" type="button">Open the demo dashboard</button>
+        <p>JSON or HTML. Several zip parts? Select them together. Nothing is uploaded.</p>
+      </div>
+      <p class="ex-err" id="exErr" hidden></p>
+      <p class="ex-credit">Dashboard adapted from <a href="https://github.com/journalismrelay/instagram-data-visualizer" target="_blank" rel="noopener">Instagram Data Visualizer</a> by Journalism Relay Project, MIT.</p>
+    </main>
+
+    <main id="exWork" class="ex-work" hidden>
+      <h2 id="exWorkH">Reading your export</h2>
+      <p id="exWorkP">All of this is happening on your device.</p>
+    </main>
+
+    <div id="exDash" class="ex-dash" hidden>
+      <header class="ex-profile">
+        <div class="ex-photo-wrap">
+          <img id="exPhoto" alt="" hidden />
+          <button id="exPhotoBtn" class="ex-photo-btn" type="button" hidden>Photos</button>
+        </div>
+        <div>
+          <h1 id="exName"></h1>
+          <p id="exUser"></p>
+          <p id="exBio"></p>
+          <a id="exWeb" href="#" target="_blank" rel="noopener" hidden></a>
+        </div>
+        <div class="ex-profile-act">
+          <a class="ex-btn" id="exPlay" href="/">Play the Wrapped</a>
+          <button class="ex-btn ghost" id="exAgain" type="button">Use another export</button>
+        </div>
+      </header>
+
+      <p id="exHtmlBanner" class="ex-banner" hidden><b>Limited data:</b> this export is HTML. Overview and connections work; posts, stories and ads are fuller in a JSON export.</p>
+
+      <nav class="ex-tabs" id="exTabs">
+        <button class="ex-tab active" type="button" data-tab="overview">Overview</button>
+        <button class="ex-tab" type="button" data-tab="connections">Connections</button>
+        <button class="ex-tab" type="button" data-tab="posts">My Posts</button>
+        <button class="ex-tab" type="button" data-tab="stories">Stories</button>
+        <button class="ex-tab" type="button" data-tab="comments">Comments</button>
+        <button class="ex-tab" type="button" data-tab="liked">Liked Posts</button>
+        <button class="ex-tab" type="button" data-tab="saved">Saved</button>
+        <button class="ex-tab" type="button" data-tab="ads">Ads &amp; Tracking</button>
+      </nav>
+
+      <section class="ex-panel active" id="panel-overview">
+        <div class="ex-stats" id="exStats"></div>
+        <div class="ex-firsts" id="exFirsts"></div>
+        <h2>Activity over time</h2>
+        <div class="ex-charts">
+          <figure><figcaption>Likes per month</figcaption><canvas id="chart-likes"></canvas></figure>
+          <figure><figcaption>Comments per month</figcaption><canvas id="chart-comments"></canvas></figure>
+          <figure><figcaption>Posts per month</figcaption><canvas id="chart-posts"></canvas></figure>
+          <figure><figcaption>Stories per month</figcaption><canvas id="chart-stories"></canvas></figure>
+          <figure><figcaption>Followers per month</figcaption><canvas id="chart-followers"></canvas></figure>
+          <figure><figcaption>Following per month</figcaption><canvas id="chart-following"></canvas></figure>
+          <figure><figcaption>Saved per month</figcaption><canvas id="chart-saved"></canvas></figure>
+        </div>
+      </section>
+
+      <section class="ex-panel" id="panel-connections">
+        <div class="ex-sub" id="connTabs">
+          <button class="ex-subtab active" type="button" data-list="followers">Followers</button>
+          <button class="ex-subtab" type="button" data-list="following">Following</button>
+          <button class="ex-subtab" type="button" data-list="notFollowingBack">Don't follow back</button>
+          <button class="ex-subtab" type="button" data-list="youDontFollowBack">You don't follow back</button>
+          <button class="ex-subtab" type="button" data-list="closeFriends">Close friends</button>
+          <button class="ex-subtab" type="button" data-list="blocked">Blocked</button>
+          <button class="ex-subtab" type="button" data-list="unfollowed">Unfollowed</button>
+        </div>
+        <input type="search" id="connSearch" placeholder="Search username" />
+        <div id="connList" class="ex-list"></div>
+        <button class="ex-more" id="connMore" type="button" hidden>Load more</button>
+      </section>
+
+      <section class="ex-panel" id="panel-posts">
+        <div id="postsGrid" class="ex-grid"></div>
+      </section>
+      <section class="ex-panel" id="panel-stories">
+        <div class="ex-stats" id="storyStats"></div>
+        <div id="storiesGrid" class="ex-grid"></div>
+        <div id="storyInts" class="ex-list"></div>
+      </section>
+      <section class="ex-panel" id="panel-comments">
+        <input type="search" id="commentSearch" placeholder="Search comments" />
+        <div id="commentList" class="ex-list"></div>
+        <button class="ex-more" id="commentMore" type="button" hidden>Load more</button>
+      </section>
+      <section class="ex-panel" id="panel-liked">
+        <input type="search" id="likeSearch" placeholder="Search by username" />
+        <div id="likeList" class="ex-list"></div>
+        <button class="ex-more" id="likeMore" type="button" hidden>Load more</button>
+      </section>
+      <section class="ex-panel" id="panel-saved">
+        <input type="search" id="savedSearch" placeholder="Search by owner" />
+        <div id="savedList" class="ex-list"></div>
+        <button class="ex-more" id="savedMore" type="button" hidden>Load more</button>
+      </section>
+      <section class="ex-panel" id="panel-ads">
+        <div class="ex-stats" id="adsStats"></div>
+        <h2>Categories Instagram uses to target you</h2>
+        <div id="adsCats" class="ex-tags"></div>
+        <h2>Apps sharing activity with Meta</h2>
+        <div id="offMeta" class="ex-list"></div>
+        <h2>Advertisers</h2>
+        <input type="search" id="advSearch" placeholder="Search advertisers" />
+        <div id="advList" class="ex-list"></div>
+        <button class="ex-more" id="advMore" type="button" hidden>Load more</button>
+      </section>
+    </div>
+
+    <div id="exModal" class="ex-modal" hidden>
+      <div class="ex-modal-card">
+        <div class="ex-modal-h"><h3>Profile photos</h3><button type="button" id="exModalClose">Close</button></div>
+        <div id="exPhotoGrid" class="ex-grid"></div>
+      </div>
+    </div>
+
+    <input type="file" id="exFile" accept=".zip,application/zip" multiple hidden />
+    <input type="file" id="exDir" webkitdirectory multiple hidden />
+    <script type="module" src="/src/explore/main.js"></script>
+  </body>
+</html>

@@ -4,9 +4,13 @@
 
 **No export yet? [See the demo year](http://localhost:5180/?demo)** — a fictional year, nothing to upload.
 
+**Prefer charts and lists? [Explore the demo dashboard](http://localhost:5180/explore/?demo)** — likes, connections, posts, stories, ads and tracking, still on your device.
+
 **A free, private Instagram Wrapped: your Instagram year in review, rebuilt from your own data.** Instagram has no built-in Wrapped that counts your own activity for the year, so Insta Recap makes one from the data export Instagram lets every user download. Drop the export Instagram gives you and get a tap-through story: the hour you couldn't put the phone down, your number one chat, the emoji you sent most, the word you typed most, what the ad system thinks you are, and a poster to share.
 
 This repository is a maintained fork of [Afterscroll](https://github.com/salmanfaraj06/afterscroll) by Salman Faraj, used under the MIT License. Original copyright remains with Salman Faraj. See [LICENSE](LICENSE).
+
+The explore dashboard is adapted from [Instagram Data Visualizer](https://github.com/journalismrelay/instagram-data-visualizer) by Journalism Relay Project, also MIT. See [licenses/instagram-data-visualizer-MIT.txt](licenses/instagram-data-visualizer-MIT.txt).
 
 ![Insta Recap — your Instagram Wrapped](public/og.png)
 

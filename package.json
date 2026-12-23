@@ -23,6 +23,7 @@
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@zip.js/zip.js": "^2.25.1",
+    "chart.js": "^4.6.3",
     "html-to-image": "1.11.11",
     "mediabunny": "1.66.3",
     "modern-screenshot": "4.7.0"
