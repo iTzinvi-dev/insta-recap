@@ -1,0 +1,10 @@
+# Cloudflare Pages settings. The only server-side piece is functions/api/push.js,
+# which keeps the push addresses of people who turned on notifications in the app.
+name = "insta-recap"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+# Create your own KV namespace, then uncomment and paste its id:
+# [[kv_namespaces]]
+# binding = "PUSH"
+# id = "your-kv-namespace-id"

@@ -1,0 +1,866 @@
+// The story player: plays a list of cards for one person's data D.
+// play() returns a stop() that removes every listener and timer it added.
+import { fmt, dotUnit, ringUnit, esc } from './slides.js';
+import { track } from './analytics.js';
+import { CREDITS } from './credits.js';
+import { shareOrSave, tapStillFresh } from './share.js';
+
+const SITE = new URL(CREDITS.site).host;
+// a short, data-free label for why an export failed (error names only, never content)
+const reasonOf = (err) => String(err?.name && err.name !== 'Error' ? err.name : err?.message || 'error').replace(/[^\w ]/g, '').slice(0, 40);
+
+// the real clock; the video recorder (reel.js) passes its own so it can step time frame by frame
+const REAL = {
+  now: () => performance.now(),
+  raf: (f) => requestAnimationFrame(f),
+  timeout: (f, ms) => setTimeout(f, ms),
+  clear: (t) => clearTimeout(t),
+};
+
+// mini: a quiet, looping copy for the landing page's phone. It takes its own elements (els), has no
+// controls or key handling, and never touches the page's theme colour.
+// clock / reducedMotion / hideNames / autoStart: for the video recorder, which drives the cards itself
+// (stop.go) on its own clock, always with motion, and with names hidden if the viewer hid them.
+export function play(D, slides, { onExit, start, mini = false, els = null, clock = null, reducedMotion = null, hideNames = false, autoStart = true } = {}) {
+  const T = clock || REAL;
+  const $ = (id) => (els ? els[id] : document.getElementById(id));
+  const life = new AbortController();
+  const sig = { signal: life.signal };
+  const stage = $('stage');
+  const host = $('slides');
+  const barsEl = $('bars');
+  const pauseBtn = $('pause');
+  const chapEl = $('chap');
+  const closeBtn = $('close');
+  const saveBtn = $('savecard');
+  const saveStatus = $('saveStatus');
+  host.innerHTML = '';
+  chapEl.textContent = '';
+  stage.classList.remove('paused');
+  const reduced = reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ease = 'cubic-bezier(.2,.85,.25,1)';
+  const expo = 'cubic-bezier(.16,1,.3,1)';
+  const inOut = 'cubic-bezier(.76,0,.24,1)';
+  const spring = 'cubic-bezier(.34,1.56,.64,1)';
+  let i = -1;
+  let paused = false;
+  let timer = null;
+  let swapT = null;
+  let left = 0;
+  let startedAt = 0;
+  let B = 0; // base delay: lets content wait for the colour wipe
+
+  // progress bars, grouped by chapter
+  const groups = [];
+  slides.forEach((s, k) => {
+    if (!groups.length || groups[groups.length - 1].ch !== s.ch) groups.push({ ch: s.ch, ks: [] });
+    groups[groups.length - 1].ks.push(k);
+  });
+  barsEl.innerHTML = groups.map((g) => `<span class="grp" style="flex:${g.ks.length}">${g.ks.map(() => '<i><b></b></i>').join('')}</span>`).join('');
+  const bars = [...barsEl.querySelectorAll('i')];
+  // friends' names → initials, on screen and so in saved images: chat titles, plus first names of
+  // one-to-one chats (cards and the type line use those). ponytail: a 1:1 chat whose first word is a
+  // common word ("The Rock") would mask that word everywhere; rare enough to accept.
+  const hideBtn = $('hidenames');
+  let hide = !!hideNames;
+  const initials = (s) => s.split(/\s+/).map((w) => w.match(/\p{L}/u)?.[0]).filter(Boolean).map((c) => `${c.toLocaleUpperCase()}.`).join(' ');
+  const masks = new Map();
+  for (const c of [...D.threads, D.streak, D.funniest]) {
+    const n = c?.name?.trim();
+    if (!n || n === 'Instagram user' || !initials(n)) continue;
+    masks.set(n, initials(n));
+    if (!c.group) masks.set(n.split(/\s+/)[0], initials(n.split(/\s+/)[0]));
+  }
+  const nameRe = masks.size && new RegExp(`(?<![\\p{L}\\p{N}])(${[...masks.keys()].sort((a, b) => b.length - a.length).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
+  // other people's @handles (liked accounts, tags) too: @asma.qe.tech → @a•••. Your own stays.
+  const me = (D.profile?.username || '').toLowerCase();
+  const handleRe = /(?<![\p{L}\p{N}_.])@([\p{L}\p{N}_.]+)/gu;
+  const maskHandles = (t) => t.replace(handleRe, (m, h) => (h.toLowerCase() === me ? m : `@${h[0]}•••`));
+  function maskNames(el) {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const orig = n._orig ?? n.data;
+      const out = hide ? maskHandles(nameRe ? orig.replace(nameRe, (m) => masks.get(m)) : orig) : orig;
+      if (out !== n.data) { n._orig = orig; n.data = out; }
+    }
+    fit(el);
+  }
+  hideBtn?.setAttribute('aria-pressed', 'false');
+  const chapterName = (ch) => (ch === 'Insta Recap' ? `Insta Recap ’${D.year % 100}` : ch);
+
+  const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
+  const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const canvas2d = (cv) => {
+    const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    return { W, H, ctx };
+  };
+  const loop = (cv, ms, frame) => {
+    if (reduced) return frame(1);
+    const t0 = T.now() + B;
+    const step = (t) => {
+      if (!cv.isConnected) return;
+      const p = Math.max(0, Math.min(1, (t - t0) / ms));
+      frame(p, t - t0);
+      if (p < 1) T.raf(step);
+    };
+    T.raf(step);
+  };
+
+  // ---------- graphics ----------
+  const charts = {
+    // every like as one dot; reels in the accent
+    dots(cv, root) {
+      const { W, H, ctx } = canvas2d(cv);
+      const unit = dotUnit(D.totals.likes);
+      const N = Math.max(1, Math.round(D.totals.likes / unit)), reels = Math.round(D.totals.reelsLiked / unit);
+      const cell = Math.sqrt((W * H) / N);
+      const cols = Math.max(1, Math.floor(W / cell)), rows = Math.ceil(N / cols);
+      const ch = H / rows, cw = W / cols, r = Math.max(0.7, Math.min(cw, ch) * 0.36);
+      const fg = css(root, '--fg'), ac = css(root, '--ac');
+      const rnd = rng(7);
+      const kinds = Array.from({ length: N }, (_, k) => (k < reels ? 1 : 0)).sort(() => rnd() - 0.5);
+      let done = 0;
+      loop(cv, 2400, (p) => {
+        const target = Math.floor(N * (1 - (1 - p) ** 3));
+        for (let k = done; k < target; k++) {
+          ctx.fillStyle = kinds[k] ? ac : fg;
+          ctx.beginPath(); ctx.arc((k % cols) * cw + cw / 2, Math.floor(k / cols) * ch + ch / 2, r, 0, 7); ctx.fill();
+        }
+        done = target;
+      });
+    },
+
+    // 24-hour clock; a hand sweeps the day and lands on the peak hour
+    clock(svg) {
+      const W = svg.clientWidth, H = svg.clientHeight;
+      const cx = W / 2, cy = H / 2, R = Math.max(10, Math.min(W, H) / 2 - 24), r0 = R * 0.34; // a hidden copy measures 0
+      const max = Math.max(...D.hourly.map((h) => h.all));
+      const a = (h) => (h / 24) * Math.PI * 2 - Math.PI / 2;
+      const bw = ((Math.PI * 2) / 24) * 0.62;
+      const pt = (rr, aa) => `${(cx + rr * Math.cos(aa)).toFixed(1)},${(cy + rr * Math.sin(aa)).toFixed(1)}`;
+      const wedge = (h, len) => {
+        const a0 = a(h) - bw / 2, a1 = a(h) + bw / 2, r1 = r0 + len;
+        return `M${pt(r0, a0)} L${pt(r1, a0)} A${r1},${r1} 0 0 1 ${pt(r1, a1)} L${pt(r0, a1)} A${r0},${r0} 0 0 0 ${pt(r0, a0)}Z`;
+      };
+      const pk = D.peakHour, peakDeg = (pk / 24) * 360;
+      const labels = [0, 6, 12, 18].map((h) => {
+        const x = cx + (R + 13) * Math.cos(a(h)), y = cy + (R + 13) * Math.sin(a(h));
+        return `<text x="${x}" y="${y}" font-size="13" fill="currentColor" opacity=".82" text-anchor="middle" dominant-baseline="middle">${['12a', '6a', '12p', '6p'][h / 6]}</text>`;
+      }).join('');
+      svg.innerHTML = `
+        <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="currentColor" stroke-opacity=".1"/>
+        ${D.hourly.map((h) => `<path d="${wedge(h.h, Math.max(3, ((R - r0) * h.all) / max))}" fill="${h.h === pk ? 'var(--ac)' : 'currentColor'}" fill-opacity="${h.h === pk ? 1 : 0.2 + 0.55 * (h.all / max)}" style="transform-origin:${cx}px ${cy}px" data-spoke="${h.h}"/>`).join('')}
+        ${labels}
+        <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - R + 2}" stroke="var(--ac)" stroke-width="2.5" stroke-linecap="round" style="transform-origin:${cx}px ${cy}px;transform:rotate(${peakDeg}deg)" data-hand/>
+        <circle cx="${cx}" cy="${cy}" r="${r0 - 8}" fill="var(--bg)"/>
+        <circle cx="${cx}" cy="${cy}" r="5" fill="var(--ac)"/>
+        <text x="${cx}" y="${cy - 18}" text-anchor="middle" font-size="13" fill="currentColor" opacity=".82">at ${pk > 12 ? pk - 12 : pk || 12}${pk >= 12 ? 'pm' : 'am'}</text>
+        <text x="${cx}" y="${cy + 24}" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ac)">${fmt(D.hourly[pk].all)}</text>`;
+      if (reduced) return;
+      const T = 2100;
+      svg.querySelector('[data-hand]').animate([{ transform: `rotate(${peakDeg - 352.5}deg)` }, { transform: `rotate(${peakDeg}deg)` }], { duration: T, delay: B + 300, easing: 'cubic-bezier(.4,.05,.3,1)', fill: 'both' });
+      svg.querySelectorAll('[data-spoke]').forEach((p) => {
+        const h = +p.dataset.spoke, order = (h - pk - 1 + 24) % 24; // the hand passes hours in this order
+        const at = B + 300 + T * (0.04 + 0.92 * ((order + 1) / 24) ** 0.85);
+        p.animate([{ transform: 'scale(.15)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: at, easing: spring, fill: 'both' });
+        if (h === pk) p.animate([{ transform: 'none' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 700, delay: at + 500, easing: ease });
+      });
+    },
+
+    // the year as one ridge, drawn left to right
+    ridge(svg) {
+      const W = svg.clientWidth, H = svg.clientHeight;
+      const m = D.monthly, n = m.length;
+      const pad = { l: 4, r: 4, t: 34, b: 24 };
+      const max = Math.max(...m.map((x) => x.all));
+      const X = (k) => pad.l + (k * (W - pad.l - pad.r)) / (n - 1);
+      const Y = (v) => H - pad.b - (v / max) * (H - pad.t - pad.b);
+      let d = `M${X(0)},${Y(m[0].all)}`;
+      for (let k = 1; k < n; k++) {
+        const x0 = X(k - 1), x1 = X(k), xm = (x0 + x1) / 2;
+        d += ` C${xm},${Y(m[k - 1].all)} ${xm},${Y(m[k].all)} ${x1},${Y(m[k].all)}`;
+      }
+      const pk = m.indexOf(D.peakMonth);
+      // month labels: first, last and the peak always; others every second month, never next to one already shown
+      const shown = new Set(n > 8 ? [0, n - 1, pk] : m.map((_, k) => k));
+      if (n > 8) for (let k = 2; k < n - 1; k += 2) if (![k - 1, k + 1].some((q) => shown.has(q))) shown.add(k);
+      if (D.partialLast && n > 1 && pk !== n - 2) shown.delete(n - 2);
+      const px = X(pk), py = Y(D.peakMonth.all);
+      const anchor = px > W * 0.7 ? 'end' : px < W * 0.3 ? 'start' : 'middle';
+      svg.innerHTML = `
+        <defs><clipPath id="ridge-clip"><rect x="0" y="0" width="${W}" height="${H}" data-sweep/></clipPath></defs>
+        <g clip-path="url(#ridge-clip)">
+          <path d="${d} L${X(n - 1)},${H - pad.b} L${X(0)},${H - pad.b}Z" fill="currentColor"/>
+          <path d="${d}" fill="none" stroke="var(--ac)" stroke-width="3"/>
+        </g>
+        <g data-peak><circle cx="${px}" cy="${py}" r="7" fill="var(--ac)" stroke="currentColor" stroke-width="3"/>
+        <text x="${px}" y="${py - 16}" text-anchor="${anchor}" font-size="14" font-weight="700" fill="currentColor">${fmt(D.peakMonth.all)} actions</text></g>
+        ${m.map((x, k) => (!shown.has(k) ? '' : `<text x="${X(k)}" y="${H - 4}" text-anchor="${k === 0 ? 'start' : k === n - 1 ? 'end' : 'middle'}" font-size="13" fill="currentColor" opacity="${k === pk ? 1 : 0.82}">${esc(x.m)}${k === n - 1 && D.partialLast ? ' so far' : ''}</text>`)).join('')}`;
+      if (reduced) return;
+      const sweep = svg.querySelector('[data-sweep]');
+      sweep.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 1600, delay: B + 250, easing: inOut, fill: 'both' });
+      svg.querySelector('[data-peak]').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: B + 250 + 1600 * ((pk + 0.5) / n), easing: ease, fill: 'both' });
+    },
+
+    // reels as stacked blocks, received vs sent
+    reels(svg) {
+      const W = svg.clientWidth, H = svg.clientHeight;
+      const per = [1, 2, 5, 10, 25, 50, 100, 250, 500].find((u) => Math.max(D.totals.reelsReceived, D.totals.reelsSent) / u <= 120) || 1000;
+      const a = Math.ceil(D.totals.reelsReceived / per), b = Math.ceil(D.totals.reelsSent / per);
+      const cols = Math.ceil(Math.max(a, b) / Math.max(1, Math.floor((H - 30) / 16)));
+      const colW = (W / 2 - 18) / Math.max(1, cols);
+      const rowsMax = Math.ceil(Math.max(a, b) / cols);
+      const ch = Math.min(14, (H - 30) / rowsMax - 2);
+      const stack = (count, x0, fill) => Array.from({ length: count }, (_, k) => {
+        const c = k % cols, rI = Math.floor(k / cols);
+        return `<rect x="${x0 + c * colW + 1}" y="${H - 28 - (rI + 1) * (ch + 2)}" width="${colW - 3}" height="${ch}" rx="2" fill="${fill}" data-k="${rI * cols + c}"/>`;
+      }).join('');
+      svg.innerHTML = `
+        ${stack(a, 0, 'var(--ac)')}${stack(b, W / 2 + 18, 'currentColor')}
+        <text x="0" y="${H - 6}" font-size="14" fill="currentColor">Came in</text>
+        <text x="${W / 2 + 18}" y="${H - 6}" font-size="14" fill="currentColor">Went out</text>
+        <text x="${W}" y="14" text-anchor="end" font-size="13" fill="currentColor" opacity=".82">each block = ${per} reel${per === 1 ? '' : 's'}</text>`;
+      if (reduced) return;
+      svg.querySelectorAll('[data-k]').forEach((r) => {
+        r.animate([{ opacity: 0, transform: `translateY(${-H * 0.6}px)` }, { opacity: 1, transform: 'none' }], { duration: 620, delay: B + 250 + +r.dataset.k * 18, easing: 'cubic-bezier(.5,0,.2,1.25)', fill: 'both' });
+      });
+    },
+
+    // story rings, one per 25 stories watched, opening in a diagonal wave
+    rings(cv, root) {
+      const { W, H, ctx } = canvas2d(cv);
+      const top = 22, n = Math.ceil(D.totals.storyViews / ringUnit(D.totals.storyViews));
+      const h = H - top;
+      const cell = Math.sqrt((W * h) / n);
+      const cols = Math.max(1, Math.floor(W / cell)), rows = Math.ceil(n / cols);
+      const cw = W / cols, ch = h / rows, r = Math.min(cw, ch) * 0.38;
+      const fg = css(root, '--fg'), ac = css(root, '--ac');
+      const span = cols + rows - 2 || 1;
+      loop(cv, 1700, (p) => {
+        ctx.clearRect(0, 0, W, H);
+        for (let k = 0; k < n; k++) {
+          const c = k % cols, rr = Math.floor(k / cols);
+          const q = Math.max(0, Math.min(1, (p * 1.25 - ((c + rr) / span)) * 4));
+          if (!q) continue;
+          const x = c * cw + cw / 2, y = top + rr * ch + ch / 2;
+          ctx.lineWidth = Math.max(1.2, r * 0.28);
+          ctx.strokeStyle = ac;
+          ctx.beginPath(); ctx.arc(x, y, r * q, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * q); ctx.stroke();
+          ctx.fillStyle = fg;
+          ctx.beginPath(); ctx.arc(x, y, r * 0.38 * q, 0, 7); ctx.fill();
+        }
+      });
+    },
+
+    // the top emoji rains down into a mound; the unit adapts so the mound fits its box
+    rain(cv) {
+      const { W, H, ctx } = canvas2d(cv);
+      const e = D.emoji.dm[0];
+      const size = Math.max(20, Math.min(36, W / 11));
+      const cols = Math.max(6, Math.floor(W / (size * 0.74))), cw = W / cols, rowH = size * 0.52;
+      const maxRows = Math.max(2, Math.floor((H - 30) / rowH));
+      const mid = (cols - 1) / 2;
+      const profile = Array.from({ length: cols }, (_, c) => Math.max(1, Math.round(maxRows * 0.95 * Math.max(0, 1 - ((c - mid) / (cols / 2 + 0.5)) ** 2) ** 0.45)));
+      const capacity = profile.reduce((a, b) => a + b, 0);
+      const per = [10, 20, 25, 50, 100, 200, 500].find((u) => e.count / u <= capacity) || Math.ceil(e.count / capacity);
+      const n = Math.round(e.count / per);
+      const note = cv.parentElement.querySelector('.note');
+      if (note) note.textContent = `each one falling = ${per} sent`;
+      const heights = new Array(cols).fill(0);
+      const r = rng(5);
+      const items = [];
+      for (let k = 0; k < n; k++) {
+        let col = Math.min(cols - 1, Math.floor(((r() + r()) / 2) * cols));
+        for (let d = 1; heights[col] >= profile[col] && d < cols; d++) {
+          const a = col + (r() > 0.5 ? d : -d);
+          if (a >= 0 && a < cols && heights[a] < profile[a]) { col = a; break; }
+        }
+        if (heights[col] >= profile[col]) break;
+        const lvl = heights[col]++;
+        items.push({ x: (col + 0.5) * cw + (r() - 0.5) * cw * 0.55, sy: -size - r() * 80, ty: H - (lvl + 0.55) * rowH + (r() - 0.5) * rowH * 0.3, delay: k * (1500 / n), rot: (r() - 0.5) * 1.3 });
+      }
+      const bounce = (x) => {
+        const n1 = 7.5625, d1 = 2.75;
+        if (x < 1 / d1) return n1 * x * x;
+        if (x < 2 / d1) return n1 * (x -= 1.5 / d1) * x + 0.75;
+        if (x < 2.5 / d1) return n1 * (x -= 2.25 / d1) * x + 0.9375;
+        return n1 * (x -= 2.625 / d1) * x + 0.984375;
+      };
+      ctx.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const dur = 760;
+      loop(cv, 1500 + dur, (p, t) => {
+        ctx.clearRect(0, 0, W, H);
+        for (const it of items) {
+          const q = reduced ? 1 : Math.max(0, Math.min(1, (t - it.delay) / dur));
+          if (!reduced && t < it.delay) continue;
+          const y = it.sy + (it.ty - it.sy) * bounce(q);
+          ctx.save(); ctx.translate(it.x, y); ctx.rotate(it.rot * q); ctx.fillText(e.e, 0, 0); ctx.restore();
+        }
+      });
+    },
+
+    // a little crowd: everyone you followed (ink) and everyone who followed you (accent)
+    faces(cv, root) {
+      const { W, H, ctx } = canvas2d(cv);
+      const p = D.profile, total = p.newFollows + p.newFollowers;
+      const per = [1, 2, 5, 10, 20, 50].find((u) => total / u <= 260) || Math.ceil(total / 260);
+      const a = Math.round(p.newFollows / per), b = Math.round(p.newFollowers / per), n = Math.max(1, a + b);
+      const note = cv.parentElement.querySelector('.note');
+      if (note) note.textContent = per === 1 ? 'each face = one person' : `each face = ${per} people`;
+      const top = 24, h = H - top;
+      const cell = Math.sqrt((W * h) / n);
+      const cols = Math.max(1, Math.floor(W / cell)), rows = Math.ceil(n / cols);
+      const cw = W / cols, ch = h / rows, r = Math.min(cw, ch) * 0.4;
+      const fg = css(root, '--fg'), ac = css(root, '--ac'), bg = css(root, '--bg');
+      const rnd = rng(3);
+      const order = Array.from({ length: n }, (_, k) => k).sort(() => rnd() - 0.5);
+      const face = (x, y, rr, fill) => {
+        ctx.fillStyle = fill;
+        ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fill();
+        if (rr < 5) return;
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.arc(x - rr * 0.34, y - rr * 0.18, rr * 0.12, 0, 7); ctx.arc(x + rr * 0.34, y - rr * 0.18, rr * 0.12, 0, 7); ctx.fill();
+        ctx.strokeStyle = bg; ctx.lineWidth = Math.max(1, rr * 0.11); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(x, y + rr * 0.05, rr * 0.42, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
+      };
+      loop(cv, 1800, (q) => {
+        ctx.clearRect(0, 0, W, H);
+        for (let k = 0; k < n; k++) {
+          const at = order[k] / n * 0.75;
+          const s = Math.max(0, Math.min(1, (q - at) / 0.25));
+          if (!s) continue;
+          const pop = s < 1 ? 1 + 0.25 * Math.sin(s * Math.PI) : 1;
+          face((k % cols) * cw + cw / 2, top + Math.floor(k / cols) * ch + ch / 2, r * s * pop, k < a ? fg : ac);
+        }
+      });
+    },
+
+    // a wall calendar of the year, one square per day, shaded by messages
+    calendar(svg) {
+      const W = svg.clientWidth, H = svg.clientHeight;
+      const days = D.dmDaily || [];
+      const max = Math.max(1, ...days), peak = days.indexOf(max);
+      const gap = 10, labelH = 17;
+      let best = null;
+      for (const mc of [3, 4, 6]) {
+        const mr = 12 / mc;
+        const cell = Math.min((W - (mc - 1) * gap) / mc / 7, (H - mr * labelH - (mr - 1) * gap) / mr / 6);
+        if (!best || cell > best.cell) best = { mc, mr, cell };
+      }
+      const { mc, mr, cell } = best;
+      const blockW = cell * 7, blockH = labelH + cell * 6;
+      const ox = (W - (mc * blockW + (mc - 1) * gap)) / 2, oy = (H - (mr * blockH + (mr - 1) * gap)) / 2;
+      const s = cell * 0.8;
+      let k = 0, out = '';
+      for (let mo = 0; mo < 12; mo++) {
+        const first = new Date(D.year, mo, 1), len = new Date(D.year, mo + 1, 0).getDate();
+        const off = (first.getDay() + 6) % 7;
+        const bx = ox + (mo % mc) * (blockW + gap), by = oy + Math.floor(mo / mc) * (blockH + gap);
+        let g = `<text x="${bx}" y="${by + 12}" font-size="13" fill="currentColor" opacity=".82">${first.toLocaleDateString('en-US', { month: 'short' })}</text>`;
+        for (let d = 0; d < len; d++, k++) {
+          const idx = d + off, x = bx + (idx % 7) * cell, y = by + labelH + Math.floor(idx / 7) * cell;
+          if (k >= days.length) { g += `<rect x="${x + 0.5}" y="${y + 0.5}" width="${s - 1}" height="${s - 1}" rx="${s * 0.25}" fill="none" stroke="currentColor" stroke-opacity=".18"/>`; continue; }
+          const v = Math.sqrt(days[k] / max);
+          g += `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s * 0.25}" fill="${k === peak ? 'var(--ac)' : 'currentColor'}" fill-opacity="${k === peak ? 1 : days[k] ? 0.12 + 0.88 * v : 0.05}"${k === peak ? ' data-peakday' : ''}/>`;
+        }
+        out += `<g data-month="${mo}">${g}</g>`;
+      }
+      svg.innerHTML = out;
+      if (reduced) return;
+      svg.querySelectorAll('[data-month]').forEach((g) => {
+        g.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 600, delay: B + 200 + +g.dataset.month * 75, easing: expo, fill: 'both' });
+      });
+      const pd = svg.querySelector('[data-peakday]');
+      if (pd) {
+        pd.style.transformBox = 'fill-box'; pd.style.transformOrigin = 'center';
+        pd.animate([{ transform: 'none' }, { transform: 'scale(2.2)' }, { transform: 'none' }], { duration: 900, delay: B + 1400, easing: ease });
+      }
+    },
+  };
+
+  // ---------- scripted moments ----------
+  const scenes = {
+    // the most recent search types itself out, then the history drops in under it
+    search(el) {
+      if (reduced) return;
+      const typed = el.querySelector('.typed');
+      const text = typed.dataset.text;
+      typed.textContent = '';
+      const t0 = B + 500, per = Math.max(35, Math.min(85, 1300 / text.length));
+      [...text].forEach((c, k) => T.timeout(() => { if (typed.isConnected) typed.textContent += c; }, t0 + k * per));
+      el.querySelectorAll('.history li').forEach((li, k) =>
+        li.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: t0 + text.length * per + 200 + k * 120, easing: expo, fill: 'both' }));
+    },
+    chat(el) {
+      if (reduced) return;
+      const q = (s) => el.querySelector(s);
+      q('.ts').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: B + 250, fill: 'both' });
+      q('.typing').animate([
+        { opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none', offset: 0.14 },
+        { opacity: 1, transform: 'none', offset: 0.86 }, { opacity: 0, transform: 'scale(.7)' },
+      ], { duration: 1500, delay: B + 450, easing: 'ease-out', fill: 'both' });
+      q('.bubble.me').animate([{ opacity: 0, transform: 'translateY(40%) scale(.5)' }, { opacity: 1, transform: 'none' }], { duration: 760, delay: B + 1850, easing: spring, fill: 'both' });
+      q('.seen').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: B + 2550, fill: 'both' });
+    },
+  };
+
+  // ---------- figures ----------
+  // every [data-count] becomes a rolling odometer; rightmost digits spin longest
+  function buildOdometers(root) {
+    if (reduced) return;
+    root.querySelectorAll('[data-count]').forEach((el) => {
+      const str = fmt(+el.dataset.count);
+      const nDigits = str.replace(/\D/g, '').length;
+      el.textContent = '';
+      el.classList.add('odo');
+      const sr = document.createElement('span');
+      sr.className = 'sr'; sr.textContent = str;
+      el.append(sr);
+      let di = 0;
+      for (const c of str) {
+        if (!/\d/.test(c)) {
+          const s = document.createElement('span');
+          s.className = 'sep'; s.textContent = c; s.setAttribute('aria-hidden', 'true');
+          el.append(s);
+          continue;
+        }
+        const rows = (1 + di) * 10 + +c;
+        const w = document.createElement('span');
+        w.className = 'dg'; w.setAttribute('aria-hidden', 'true');
+        w.innerHTML = `<span class="col" data-to="${rows}" data-i="${di}" data-n="${nDigits}">${Array.from({ length: rows + 2 }, (_, k) => `<span>${k % 10}</span>`).join('')}</span>`;
+        el.append(w);
+        di++;
+      }
+    });
+  }
+
+  // big figures and names shrink to fit their column instead of overflowing
+  // The type card holds a name, a sentence, up to three stamps and two figures, and a long name or a wordy line can
+  // be taller than the card. The "also" tag shrinks to one line; then everything steps down together until the
+  // figures at the bottom are inside the card.
+  function fitType(card) {
+    card.style.removeProperty('--tf');
+    const adj = card.querySelector('.type-adj');
+    if (adj) {
+      adj.style.fontSize = '';
+      const cs = getComputedStyle(card), as = getComputedStyle(adj);
+      const avail = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const padX = parseFloat(as.paddingLeft) + parseFloat(as.paddingRight);
+      if (adj.offsetWidth > avail + 1) adj.style.fontSize = `${parseFloat(as.fontSize) * Math.max(0.55, (avail - padX) / (adj.offsetWidth - padX)) * 0.99}px`;
+    }
+    const last = card.querySelector('.stats');
+    if (!last) return;
+    const floor = card.clientHeight - parseFloat(getComputedStyle(card).paddingBottom) + 1;
+    for (let tf = 1; last.offsetTop + last.offsetHeight > floor && tf > 0.5;) {
+      tf = +(tf - 0.04).toFixed(2);
+      card.style.setProperty('--tf', tf);
+    }
+  }
+
+  function fit(root) {
+    root.querySelectorAll('.type-card').forEach(fitType);
+    root.querySelectorAll('.num, [data-fit], .stat strong').forEach((el) => {
+      el.style.fontSize = '';
+      const pc = getComputedStyle(el.parentElement);
+      const avail = el.parentElement.clientWidth - parseFloat(pc.paddingLeft) - parseFloat(pc.paddingRight);
+      // text inside a mask (.reveal) overflows the inner span, not the element itself
+      const need = Math.max(el.scrollWidth, ...[...el.querySelectorAll('.reveal > span')].map((x) => x.scrollWidth));
+      if (need > avail + 1) el.style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * (avail / need) * 0.98}px`;
+    });
+    // a list that has to fit the box it sits in: drop items from the end and say how many were left out
+    root.querySelectorAll('[data-trim]').forEach((list) => {
+      const box = list.parentElement;
+      list.querySelector('.more')?.remove();
+      const items = [...list.children];
+      items.forEach((c) => (c.hidden = false));
+      const last = [...box.children].filter((c) => getComputedStyle(c).position !== 'absolute').pop();
+      const floor = () => box.clientHeight - parseFloat(getComputedStyle(box).paddingBottom) + 1;
+      let shown = items.length, more = null;
+      while (last.offsetTop + last.offsetHeight > floor() && shown > 3) {
+        items[--shown].hidden = true;
+        if (!more) { more = document.createElement('span'); more.className = `${items[0].className} more`; list.append(more); }
+        more.textContent = `+${items.length - shown} more`;
+      }
+    });
+  }
+
+  // ---------- entrance choreography ----------
+  function enter(root) {
+    if (reduced) return;
+    let k = 0;
+    const wipeDelay = (el) => (el.closest('[data-wipe]') ? 1050 : 0);
+    root.querySelectorAll('[data-a], .reveal > span').forEach((el) => {
+      const isReveal = el.parentElement.classList.contains('reveal');
+      el.animate(
+        isReveal ? [{ transform: 'translateY(108%)' }, { transform: 'none' }] : [{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }],
+        { duration: isReveal ? 950 : 700, delay: B + 60 + k++ * 85 + wipeDelay(el), easing: expo, fill: 'both' });
+    });
+    root.querySelectorAll('[data-stretch]').forEach((el, j) => {
+      const cs = getComputedStyle(el);
+      const fin = parseFloat(cs.fontStretch) || 100;
+      el.animate([{ fontStretch: `${fin >= 110 ? 62 : 125}%` }, { fontStretch: `${fin}%` }], { duration: 1500, delay: B + 80 + j * 110 + wipeDelay(el), easing: expo, fill: 'both' });
+    });
+    root.querySelectorAll('.odo .col').forEach((col) => {
+      const di = +col.dataset.i;
+      col.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-col.dataset.to}em)` }],
+        { duration: 1300 + di * 160, delay: B + 200 + di * 60, easing: 'cubic-bezier(.15,.75,.2,1.035)', fill: 'both' });
+    });
+    root.querySelectorAll('[data-grow]').forEach((el, j) =>
+      el.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 1000, delay: B + 450 + j * 90, easing: expo, fill: 'both' }));
+    root.querySelectorAll('[data-rise]').forEach((el, j) =>
+      el.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 800, delay: B + 450 + j * 55, easing: spring, fill: 'both' }));
+    root.querySelectorAll('[data-pop]').forEach((el) =>
+      el.animate([{ transform: 'scale(.2) rotate(-30deg)' }, { transform: 'scale(1.12) rotate(6deg)', offset: 0.7 }, { transform: 'none' }], { duration: 950, delay: B + 200, easing: ease, fill: 'both' }));
+    root.querySelectorAll('[data-wipe]').forEach((el) =>
+      el.animate([{ clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 950, delay: B + 900, easing: inOut, fill: 'both' }));
+    root.querySelectorAll('[data-stick]').forEach((el, j) => {
+      const r = el.style.getPropertyValue('--r') || '0deg';
+      el.animate([
+        { opacity: 0, transform: `rotate(${r}) scale(1.9)`, easing: 'cubic-bezier(.6,0,.9,.5)' },
+        { opacity: 1, transform: `rotate(${r}) scale(.93)`, offset: 0.7, easing: 'ease-out' },
+        { opacity: 1, transform: `rotate(${r})` },
+      ], { duration: 480, delay: B + 1400 + j * 220, fill: 'both' });
+    });
+    root.querySelectorAll('[data-slam]').forEach((el) => {
+      const at = B + 1700;
+      el.animate([
+        { opacity: 0, transform: 'translate(-50%,-50%) rotate(-26deg) scale(3)', easing: 'cubic-bezier(.6,0,.9,.5)' },
+        { opacity: 1, transform: 'translate(-50%,-50%) rotate(-11deg) scale(.92)', offset: 0.72, easing: 'ease-out' },
+        { opacity: 1, transform: 'translate(-50%,-50%) rotate(-11deg) scale(1)' },
+      ], { duration: 560, delay: at, fill: 'both' });
+      (el.closest('.dossier') || el.parentElement).animate([{ transform: 'none' }, { transform: 'translate(3px,2px) rotate(.4deg)' }, { transform: 'translate(-2px,-1px)' }, { transform: 'none' }], { duration: 260, delay: at + 400 });
+    });
+  }
+
+  // ---------- navigation ----------
+  function schedule(ms) {
+    T.clear(timer);
+    left = ms;
+    if (!ms || reduced || paused) return;
+    startedAt = T.now();
+    timer = T.timeout(() => go(mini ? (i + 1) % slides.length : i + 1), ms);
+  }
+
+  function setPaused(v) {
+    paused = v;
+    stage.classList.toggle('paused', v);
+    pauseBtn?.setAttribute('aria-label', v ? 'Play' : 'Pause');
+    if (v) { T.clear(timer); left -= T.now() - startedAt; }
+    else schedule(left);
+  }
+
+  function setChapter(name) {
+    if (chapEl.textContent === name) return;
+    if (reduced || !chapEl.textContent) { chapEl.textContent = name; return; }
+    chapEl.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-110%)', opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' })
+      .finished.then(() => {
+        chapEl.textContent = name;
+        chapEl.animate([{ transform: 'translateY(110%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: expo, fill: 'forwards' });
+      }, () => { chapEl.textContent = name; });
+  }
+
+  function go(n, origin) {
+    if (life.signal.aborted || n < 0 || n >= slides.length || n === i) return;
+    if (saveStatus) saveStatus.textContent = '';
+    const dir = n > i ? 1 : -1;
+    i = n;
+    const s = slides[i];
+    while (host.children.length > 1) host.firstElementChild.remove();
+    const old = host.lastElementChild;
+    old?._wipe?.finish();
+
+    const el = document.createElement('section');
+    el.className = `slide ${s.theme}${s.flush ? ' flush' : ''}`;
+    el.setAttribute('aria-label', `${s.ch}, slide ${i + 1} of ${slides.length}`);
+    el.innerHTML = s.html(D);
+    host.append(el);
+    buildOdometers(el);
+    if (hide) maskNames(el);
+    fit(el);
+    document.fonts.ready.then(() => el.isConnected && fit(el));
+
+    const W = stage.clientWidth, H = stage.clientHeight;
+    const o = origin || { x: dir > 0 ? W * 0.92 : W * 0.08, y: H * 0.55 };
+    const swap = () => {
+      stage.className = `stage${mini ? ' mini' : ''} ${s.theme}${paused ? ' paused' : ''}`;
+      if (mini) return;
+      document.documentElement.className = `playing ${s.theme}`;
+      document.querySelector('meta[name=theme-color]').content = css(el, '--bg');
+    };
+    T.clear(swapT);
+    const wiping = old?.classList.contains('slide') && !reduced;
+    if (wiping) {
+      const R = Math.hypot(Math.max(o.x, W - o.x), Math.max(o.y, H - o.y)) + 4;
+      el._wipe = el.animate([{ clipPath: `circle(0px at ${o.x}px ${o.y}px)` }, { clipPath: `circle(${R}px at ${o.x}px ${o.y}px)` }], { duration: 860, easing: inOut });
+      old.animate([{ transform: 'none', opacity: 1 }, { transform: `scale(.9) translateX(${-dir * 5}%)`, opacity: 0.35 }], { duration: 860, easing: inOut, fill: 'forwards' });
+      el._wipe.finished.then(() => old.remove(), () => {});
+      swapT = T.timeout(swap, 330);
+    } else { if (old) old.remove(); swap(); }
+    B = wiping ? 280 : 0;
+
+    setChapter(chapterName(s.ch));
+    bars.forEach((b, k) => {
+      b.className = k < i ? 'done' : k === i ? (s.dur ? 'now' : 'done') : '';
+      b.style.setProperty('--dur', `${s.dur || 1}s`);
+    });
+    const nb = bars[i].firstChild; nb.style.animation = 'none'; void nb.offsetWidth; nb.style.animation = '';
+
+    T.raf(() => {
+      el.querySelectorAll('[data-chart]').forEach((c) => charts[c.dataset.chart]?.(c, el));
+      el.querySelectorAll('[data-scene]').forEach((c) => scenes[c.dataset.scene]?.(c));
+      enter(el);
+    });
+    if (s.id === 'summary' && !mini) wireSummary(el);
+    schedule(s.dur * 1000);
+  }
+
+  // render a node to a PNG, then share it (phones) or download it (desktop)
+  let canShareFiles = false;
+  try { canShareFiles = !!navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }) && matchMedia('(pointer: coarse)').matches; } catch { canShareFiles = false; }
+  // place the render on a 1080x1920 (9:16) canvas so it fills an Instagram story exactly
+  async function toStory(raw, node) {
+    const W = 1080, H = 1920;
+    let bg = 'transparent', n = node;
+    while (n && (bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)')) { bg = getComputedStyle(n).backgroundColor; n = n.parentElement; }
+    if (node.id === 'poster') { n = node.parentElement; while (n) { const c = getComputedStyle(n).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { bg = c; break; } n = n.parentElement; } }
+    const img = await createImageBitmap(raw);
+    const px = node.id === 'poster' ? 70 : 0, py = node.id === 'poster' ? 250 : 0; // clear of Instagram's top/bottom bars
+    const k = Math.min((W - px * 2) / img.width, (H - py * 2) / img.height);
+    const w = Math.round(img.width * k), h = Math.round(img.height * k);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#141011'; g.fillRect(0, 0, W, H);
+    g.imageSmoothingQuality = 'high';
+    const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
+    g.drawImage(img, x, y, w, h);
+    if (node.id !== 'poster') stamp(g, node, x, y, w, h);
+    return new Promise((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('Could not render this card as a PNG.'))), 'image/png'));
+  }
+  // write the site's address in the card's empty bottom padding, so a card shared on its own still
+  // leads back here (the poster already carries it)
+  function stamp(g, node, x, y, w, h) {
+    const foot = node.classList.contains('flush') ? node.lastElementChild || node : node;
+    const css = getComputedStyle(foot);
+    const k = w / node.clientWidth; // canvas px per CSS px
+    const band = Math.max(parseFloat(css.paddingBottom) || 0, 36) * k;
+    const size = Math.round(Math.min(30, Math.max(22, band * 0.3)));
+    const family = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || 'system-ui, sans-serif';
+    g.save();
+    g.font = `700 ${size}px ${family}`;
+    g.fillStyle = css.color;
+    g.globalAlpha = 0.6;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(SITE, x + w / 2, y + h - band / 2);
+    g.restore();
+  }
+  // A card is rendered first and shared after; rendering takes long enough that the browser often no longer
+  // counts the tap, and then refuses the share sheet. In that case the finished image waits here, the button
+  // says "tap to share", and the next tap shares it straight away.
+  let pending = null; // { key, file }
+  const deliver = (file) => shareOrSave(file, { title: `Insta Recap ’${D.year % 100}`, share: canShareFiles });
+  // resolves with { method, error } (see shareOrSave), or method 'tap_again' when it is waiting for a fresh tap
+  async function exportImage(node, name) {
+    if (pending?.key === name) { const { file } = pending; pending = null; return deliver(file); }
+    pending = null;
+    const blob = await renderCard(node);
+    const file = new File([blob], name, { type: 'image/png' });
+    if (canShareFiles && !tapStillFresh()) { pending = { key: name, file }; return { method: 'tap_again' }; }
+    return deliver(file);
+  }
+  async function renderCard(node) {
+    const { toBlob } = await import('html-to-image');
+    await document.fonts.ready;
+    // Safari drops <img> pixels from html-to-image's first pass: inline every image as a data URL,
+    // wait for it to decode, and render twice (the first pass only warms Safari's image cache).
+    const restore = [];
+    await Promise.all([...node.querySelectorAll('img')].map(async (im) => {
+      if (!im.src || im.src.startsWith('data:')) return;
+      try {
+        const b = await (await fetch(im.src)).blob();
+        const url = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+        restore.push([im, im.src]); im.src = url; await im.decode().catch(() => {});
+      } catch { /* keep the original src */ }
+    }));
+    const filter = (n) => !n.classList?.contains('actions');
+    const ratio = Math.max(2, 1080 / node.clientWidth);
+    let raw = null;
+    try {
+      await toBlob(node, { pixelRatio: ratio, filter }).catch(() => {});
+      raw = await toBlob(node, { pixelRatio: ratio, filter }).catch(() => null);
+      // a phone short on memory can fail the full-size render: a smaller one still makes a sharp story image
+      if (!raw && ratio > 2) raw = await toBlob(node, { pixelRatio: 2, filter }).catch(() => null);
+    } finally { restore.forEach(([im, src]) => { im.src = src; }); }
+    if (!raw) throw Object.assign(new Error('Could not render this card as a PNG.'), { name: 'RenderError' });
+    return toStory(raw, node);
+  }
+  const exported = (card_id, { method, error }) => {
+    track('card_exported', { card_id, method });
+    // sharing failed even on a fresh tap: this browser can't share files, so later saves just download
+    if (error) { canShareFiles = false; console.error(error); track('card_share_failed', { card_id, reason: reasonOf(error) }); }
+  };
+  const fileName = (what) => `insta-recap-${D.year}-${(D.profile.username || 'me').replace(/[^\w.-]/g, '')}-${what}.png`;
+
+  function wireSummary(el) {
+    el.querySelector('#again').addEventListener('click', (e) => { e.stopPropagation(); go(0); });
+    // the highlight reel as an MP4, made on this device (reel.js loads only when asked for)
+    const vid = el.querySelector('#video');
+    vid?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try {
+        const { openReel } = await import('./reel.js');
+        openReel(D, slides, { hideNames: hide, fileStem: fileName('x').replace(/-x\.png$/, '') });
+      } catch (err) {
+        console.error(err);
+        track('reel_failed', { reason: 'load_error', stage: 'opening' });
+        vid.textContent = 'Try again';
+      }
+    });
+    // a Wrapped opened from a link (often a friend's): the way to the start of your own
+    el.querySelector('#mine')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      track('make_own_clicked', { from: 'story_end' });
+      location.href = '/?from=link#start';
+    });
+    // send the site to a friend. Only the site's own address and a generic line go out, nothing from the export.
+    el.querySelector('#friend')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const fb = e.currentTarget;
+      const text = 'I just got my Instagram year on Insta Recap. Free, and nothing gets uploaded. What type are you?';
+      try {
+        if (navigator.share) { await navigator.share({ title: 'Insta Recap', text, url: CREDITS.site }); track('site_shared', { method: 'story_end' }); }
+        else { await navigator.clipboard.writeText(CREDITS.site); track('site_shared', { method: 'story_end_copy' }); fb.setAttribute('aria-label', 'Link copied'); }
+      } catch (err) { if (err?.name !== 'AbortError') console.error(err); }
+    });
+    const btn = el.querySelector('#save');
+    const idle = canShareFiles ? 'Share' : 'Save image';
+    btn.textContent = idle;
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (btn.dataset.busy) return;
+      btn.dataset.busy = '1';
+      btn.textContent = pending ? 'Opening…' : 'Rendering…';
+      try {
+        const r = await exportImage(el.querySelector('#poster'), fileName('poster'));
+        if (r.method === 'tap_again') btn.textContent = 'Ready: tap to share';
+        else if (r.method === 'dismissed') btn.textContent = idle;
+        else {
+          btn.textContent = r.method === 'shared' ? idle : 'Saved to downloads';
+          exported('summary', r);
+        }
+      } catch (err) {
+        console.error(err);
+        btn.textContent = 'Try again';
+        track('card_export_failed', { card_id: 'summary', reason: reasonOf(err) });
+      } finally { delete btn.dataset.busy; }
+    });
+  }
+
+  // save whichever card is on screen, finished, as an image
+  let downAt = 0, holdT = null, held = false;
+  if (!mini) {
+    saveBtn?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const el = host.lastElementChild;
+      if (!el?.classList.contains('slide') || saveBtn.classList.contains('busy')) return;
+      const was = paused;
+      if (!paused) setPaused(true);
+      document.getAnimations().forEach((a) => { try { if (a.effect?.getTiming().iterations !== Infinity) a.finish(); } catch { /* ignore */ } });
+      saveBtn.classList.add('busy');
+      const id = slides[i].id;
+      if (saveStatus) saveStatus.textContent = pending ? 'Opening…' : 'Preparing PNG…';
+      try {
+        const r = await exportImage(el, fileName(id));
+        const say = { tap_again: 'Ready. Tap save again to share it.', dismissed: 'Canceled', shared: 'Shared or saved', saved: 'Downloaded', saved_fallback: 'Downloaded (sharing isn’t available here)' };
+        if (saveStatus) saveStatus.textContent = say[r.method] || '';
+        if (r.method !== 'tap_again' && r.method !== 'dismissed') exported(id, r);
+      } catch (err) {
+        console.error(err);
+        if (saveStatus) saveStatus.textContent = 'Could not save. Tap to retry.';
+        track('card_export_failed', { card_id: id, reason: reasonOf(err) });
+      } finally {
+        saveBtn.classList.remove('busy');
+        if (!was) setPaused(false);
+      }
+    }, sig);
+
+    // tap zones: left third back, rest forward; press-and-hold pauses
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      downAt = performance.now(); held = false;
+      holdT = setTimeout(() => { held = true; if (!paused) setPaused(true); }, 260);
+    }, sig);
+    stage.addEventListener('pointerup', (e) => {
+      clearTimeout(holdT);
+      if (e.target.closest('button') || !downAt) return;
+      downAt = 0;
+      if (held) { setPaused(false); return; }
+      const r = stage.getBoundingClientRect();
+      const o = { x: e.clientX - r.left, y: e.clientY - r.top };
+      navigator.vibrate?.(6);
+      go(o.x < r.width * 0.3 ? i - 1 : i + 1, o);
+    }, sig);
+    stage.addEventListener('pointercancel', () => { clearTimeout(holdT); if (held) setPaused(false); }, sig);
+    pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); setPaused(!paused); }, sig);
+    hideBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hide = !hide;
+      pending = null; // a rendered card waiting to be shared shows the old names
+      hideBtn.setAttribute('aria-pressed', String(hide));
+      hideBtn.setAttribute('aria-label', hide ? "Show friends' names" : "Hide friends' names");
+      if (saveStatus) saveStatus.textContent = hide ? 'Names hidden' : 'Names shown';
+      const el = host.lastElementChild;
+      if (el?.classList.contains('slide')) maskNames(el);
+    }, sig);
+    closeBtn?.addEventListener('click', (e) => { e.stopPropagation(); onExit?.(); }, sig);
+    document.querySelector('.nav-prev').addEventListener('click', () => go(i - 1), sig);
+    document.querySelector('.nav-next').addEventListener('click', () => go(i + 1), sig);
+    addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') go(i + 1);
+      else if (e.key === 'ArrowLeft') go(i - 1);
+      else if (e.key === ' ') { e.preventDefault(); setPaused(!paused); }
+      else if (e.key === 'Escape') onExit?.();
+    }, sig);
+    document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); }, sig);
+  }
+
+  // refit and redraw at real size when the stage resizes
+  let rz;
+  const ro = new ResizeObserver(() => {
+    clearTimeout(rz);
+    rz = setTimeout(() => {
+      const el = host.lastElementChild;
+      if (!el?.classList.contains('slide')) return;
+      fit(el);
+      B = 0;
+      el.querySelectorAll('[data-chart]').forEach((c) => charts[c.dataset.chart]?.(c, el));
+    }, 150);
+  });
+  if (!clock) ro.observe(stage); // a recorder's stage never resizes, and a redraw on real time would break its frames
+
+  if (!mini) window.__instaRecap = { go, slides: slides.map((s) => s.id) }; // debug hook for layout checks
+
+  // preload images and fonts, then start
+  if (autoStart) {
+    [D.profile.avatar, ...D.storyMedia.map((s) => s.src), ...D.posts.flatMap((p) => p.images)].filter(Boolean).forEach((src) => { const im = new Image(); im.src = src; });
+    Promise.all(['900 100px "Archivo Variable"', '800 100px "Archivo Variable"', '500 16px "Instrument Sans Variable"', '700 16px "Instrument Sans Variable"'].map((f) => document.fonts.load(f).catch(() => null)))
+      .then(() => document.fonts.ready)
+      .then(() => { if (!life.signal.aborted) go(Math.max(0, slides.findIndex((s) => s.id === start))); });
+  }
+
+  function stop() {
+    life.abort();
+    ro.disconnect();
+    T.clear(timer); T.clear(swapT); clearTimeout(holdT); clearTimeout(rz);
+    host.innerHTML = '';
+    i = -1;
+    if (!mini) document.documentElement.className = '';
+  }
+  stop.pause = (v) => { if (i >= 0 && v !== paused) setPaused(v); };
+  stop.go = (n) => go(n);
+  return stop;
+}
