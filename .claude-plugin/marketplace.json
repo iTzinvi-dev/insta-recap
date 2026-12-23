@@ -1,7 +1,7 @@
 {
   "name": "insta-recap",
   "description": "Insta Recap: an Instagram Wrapped made from your own Instagram data export, on your machine.",
-  "owner": { "name": "MD Abdullah Al Kawchar", "url": "https://github.com/iTzinvi-dev" },
+  "owner": { "name": "invi", "url": "https://github.com/iTzinvi-dev" },
   "plugins": [
     {
       "name": "insta-recap",

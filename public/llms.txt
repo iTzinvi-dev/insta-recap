@@ -1,6 +1,6 @@
 # Insta Recap
 
-> Insta Recap (http://localhost:5180/) is a free "Instagram Wrapped": a web page that turns a person's own Instagram data export into a year-in-review story. The export is read entirely inside the browser tab. Nothing is uploaded, there is no server that receives it, no account, no sign-in and no AI. It is open source (MIT) and made by one person, MD Abdullah Al Kawchar. It is independent and not affiliated with Instagram or Meta.
+> Insta Recap (http://localhost:5180/) is a free "Instagram Wrapped": a web page that turns a person's own Instagram data export into a year-in-review story. The export is read entirely inside the browser tab. Nothing is uploaded, there is no server that receives it, no account, no sign-in and no AI. It is open source (MIT) and made by one person, invi. It is independent and not affiliated with Instagram or Meta.
 
 ## Key facts
 
@@ -80,4 +80,5 @@ Insta Recap is open source (MIT): https://github.com/iTzinvi-dev/insta-recap. Th
 - [Full site as plain text](http://localhost:5180/llms-full.txt)
 - [Markdown version of the home page](http://localhost:5180/index.md) and [of the guide](http://localhost:5180/instagram-data-export.md)
 - [Source code on GitHub](https://github.com/iTzinvi-dev/insta-recap): README with every card and how the export is parsed
-- [Author: MD Abdullah Al Kawchar](https://github.com/iTzinvi-dev), also on [LinkedIn](https://github.com/iTzinvi-dev)
+- [Author: invi](https://github.com/iTzinvi-dev), also on [LinkedIn](https://github.com/iTzinvi-dev)
+- Contact: [contact@itzinvi.tech](mailto:contact@itzinvi.tech)

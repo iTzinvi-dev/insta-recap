@@ -22,7 +22,7 @@ Rather have your own AI make it? Claude, ChatGPT or any agent that can run Node 
 
 If you like it, **[star the repo](https://github.com/iTzinvi-dev/insta-recap)** so other people can find it.
 
-Maintained by MD Abdullah Al Kawchar · [GitHub](https://github.com/iTzinvi-dev)
+Maintained by invi · [GitHub](https://github.com/iTzinvi-dev) · Contact: [contact@itzinvi.tech](mailto:contact@itzinvi.tech)
 
 Independent project, not affiliated with Instagram or Meta.
 

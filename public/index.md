@@ -59,4 +59,5 @@ Yes, if it's an Instagram account someone can log in to. Whoever runs the accoun
 ### Is this made by Instagram?
 No. Insta Recap is independent and not affiliated with Instagram or Meta.
 
-Made by MD Abdullah Al Kawchar: https://github.com/iTzinvi-dev
+Made by invi: https://github.com/iTzinvi-dev
+Contact: contact@itzinvi.tech
