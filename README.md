@@ -197,7 +197,7 @@ The bars are a judgement of "a lot", not statistics about other people, so the c
 
 ## Notifications
 
-Phones can add Insta Recap to the home screen (the strip at the top of the home page says how). Inside the installed app, a **Turn on notifications** card asks for permission only when tapped. If allowed, the phone's push address is saved in Cloudflare KV by [`functions/api/push.js`](functions/api/push.js). On iPhone this needs iOS 16.4 or later and the app on the Home Screen.
+Phones can add Insta Recap to the home screen (the strip at the top of the home page says how). Inside the installed app, a **Turn on notifications** card asks for permission only when tapped. If allowed, the phone's push address is saved by [`functions/api/push.js`](functions/api/push.js) on Cloudflare, or by [`api/push.js`](api/push.js) on Vercel. The Vercel handler stores addresses in Vercel KV or Upstash Redis when `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or the Upstash equivalents) are set, and `PUSH_ADMIN_TOKEN` must match `.push/admin-token`. Without that store, `/api/push` answers `503` and notifications cannot be saved. On iPhone this needs iOS 16.4 or later and the app on the Home Screen.
 
 Sending is manual, from your own machine (the private push key never leaves `.push/`):
 
@@ -235,7 +235,7 @@ npm run push:broadcast -- 'Merry Christmas 🎄' 'Your 2026 Instagram Wrapped is
 
 ## Privacy
 
-The only backend is [`functions/api/push.js`](functions/api/push.js), which keeps the push addresses of people who turned on notifications in the installed app: an address at Apple, Google, Mozilla or Microsoft plus its two encryption keys, a rough OS and a date. No names, numbers or export data, and it is never asked for without a tap. A Wrapped link carries its data after `#`, which browsers don't send to servers, and the page removes it from the address before anything else runs. The page reads the files with the File API, keeps the results in memory, and forgets them when the tab closes. Saving a card renders it to a PNG on your device, and saving the video makes the MP4 on your device too. Don't commit real exports: `private/` is git-ignored for local testing.
+The only backend is the push handler ([`functions/api/push.js`](functions/api/push.js) on Cloudflare, [`api/push.js`](api/push.js) on Vercel), which keeps the push addresses of people who turned on notifications in the installed app: an address at Apple, Google, Mozilla or Microsoft plus its two encryption keys, a rough OS and a date. No names, numbers or export data, and it is never asked for without a tap. A Wrapped link carries its data after `#`, which browsers don't send to servers, and the page removes it from the address before anything else runs. The page reads the files with the File API, keeps the results in memory, and forgets them when the tab closes. Saving a card renders it to a PNG on your device, and saving the video makes the MP4 on your device too. Don't commit real exports: `private/` is git-ignored for local testing.
 
 ## License
 
