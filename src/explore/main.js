@@ -5,11 +5,13 @@ import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource-variable/instrument-sans/index.css';
 import './explore.css';
 import { Chart } from 'chart.js/auto';
-import { zipSource, fileSource, isZip } from '../ingest/source.js';
+import { zipSource, fileSource, isZip, readDroppedEntries } from '../ingest/source.js';
 import { htmlSource } from '../ingest/html.js';
 import { processExport } from './processor.js';
 import { demoExploreStore } from './demo-store.js';
 import { esc, igProfileUrl, safeHttpUrl, safeIgUrl, fmtDate, fmtNumber } from './safe.js';
+import { safeMediaSrc } from '../safe-url.js';
+import { loadExportCache, saveExportCache, clearExportCache } from '../export-cache.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 40;
@@ -30,7 +32,8 @@ function fail(msg) {
 }
 
 async function mediaSrc(uri, fallback) {
-  if (fallback) return fallback;
+  const safeFallback = safeMediaSrc(fallback);
+  if (safeFallback) return safeFallback;
   if (!uri || !store?.src) return '';
   if (mediaUrls.has(uri)) return mediaUrls.get(uri);
   const path = store.src.resolve?.(uri);
@@ -38,8 +41,8 @@ async function mediaSrc(uri, fallback) {
   try {
     const blob = await store.src.blob(path);
     if (!blob) return '';
-    const url = URL.createObjectURL(blob);
-    mediaUrls.set(uri, url);
+    const url = safeMediaSrc(URL.createObjectURL(blob));
+    if (url) mediaUrls.set(uri, url);
     return url;
   } catch { return ''; }
 }
@@ -51,7 +54,7 @@ function userLink(username) {
 }
 
 function extLink(url, label) {
-  const href = safeIgUrl(url) || safeHttpUrl(url);
+  const href = safeIgUrl(url);
   return href ? `<a class="ex-link" href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : '';
 }
 
@@ -130,8 +133,9 @@ async function renderDashboard() {
   $('exWeb').hidden = !web;
   if (web) { $('exWeb').href = web; $('exWeb').textContent = web.replace(/^https?:\/\//, ''); }
   const photo = await mediaSrc(p.profilePhoto, p.avatarSrc);
-  $('exPhoto').hidden = !photo;
-  if (photo) $('exPhoto').src = photo;
+  const photoSrc = safeMediaSrc(photo);
+  $('exPhoto').hidden = !photoSrc;
+  if (photoSrc) $('exPhoto').src = photoSrc;
   $('exPhotoBtn').hidden = !(store.profilePhotos || []).length;
   $('exHtmlBanner').hidden = !store.htmlOnly;
   $('exPlay').href = store.demo ? '/?demo' : '/';
@@ -220,10 +224,11 @@ async function openFiles(files, items) {
     $('exWorkH').textContent = 'Building your dashboard';
     store = await processExport(src, ({ message }) => { $('exWorkP').textContent = `Reading ${message}…`; });
     store.htmlOnly = isHtml;
+    await saveExportCache({ files, items });
     await renderDashboard();
   } catch (e) {
     console.error(e);
-    fail(e?.message || 'That export could not be read. Try the zip Instagram sent, or all of its parts together.');
+    fail('That export could not be read. Try the zip Instagram sent, or all of its parts together.');
   }
 }
 
@@ -236,7 +241,7 @@ $('exDir').onchange = () => {
   if (items.length) openFiles(null, items);
 };
 $('exDemo').onclick = async () => { store = demoExploreStore(); await renderDashboard(); };
-$('exAgain').onclick = () => { store = null; show('landing'); };
+$('exAgain').onclick = async () => { store = null; await clearExportCache(); show('landing'); };
 $('exTabs').onclick = (e) => {
   const tab = e.target.closest('[data-tab]');
   if (!tab) return;
@@ -258,10 +263,27 @@ const drop = $('exDrop');
 drop.addEventListener('dragover', (e) => e.preventDefault());
 drop.addEventListener('drop', async (e) => {
   e.preventDefault();
+  const entries = [...(e.dataTransfer.items || [])].map((it) => it.webkitGetAsEntry?.()).filter(Boolean);
+  if (entries.some((x) => x.isDirectory)) {
+    const items = await readDroppedEntries(entries);
+    if (items.length) openFiles(null, items);
+    return;
+  }
   if (e.dataTransfer.files.length) openFiles([...e.dataTransfer.files]);
 });
 
-if (new URLSearchParams(location.search).has('demo')) {
-  store = demoExploreStore();
-  renderDashboard();
+async function boot() {
+  const q = new URLSearchParams(location.search);
+  if (q.has('demo')) {
+    store = demoExploreStore();
+    await renderDashboard();
+    return;
+  }
+  if (q.get('from') === 'recap') {
+    const cached = await loadExportCache();
+    if (cached) {
+      await openFiles(cached.files.length ? cached.files : null, cached.items.length ? cached.items : null);
+    }
+  }
 }
+boot();

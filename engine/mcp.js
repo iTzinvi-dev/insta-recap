@@ -26,6 +26,11 @@ Full guide: http://localhost:5180/instagram-data-export/`;
 const paths = z.union([z.string(), z.array(z.string()).min(1)])
   .describe('Path to the Instagram export: a zip, several zip parts of one export, or an unzipped folder. ~ is allowed.');
 const expand = (p) => [].concat(p).map((x) => resolve(x.replace(/^~(?=$|\/)/, homedir())));
+const underHome = (file) => {
+  const root = resolve(homedir());
+  const full = resolve(file);
+  return full === root || full.startsWith(root + '/') || full.startsWith(root + '\\') ? full : null;
+};
 const err = (e) => ({ isError: true, content: [{ type: 'text', text: `insta-recap: ${MESSAGES[e.code] || e.message}` }] });
 
 // open a file with the system's default app (the browser, for an .html file)
@@ -54,7 +59,8 @@ export async function serve(version) {
   }, async (a) => {
     try {
       const w = await wrapped(expand(a.export_path), { year: a.year, tz: a.timezone || undefined, private: !!a.private });
-      let file = a.save_to ? expand(a.save_to)[0] : null;
+      let file = a.save_to ? underHome(expand(a.save_to)[0]) : null;
+      if (a.save_to && !file) throw new Error('save_to must stay inside the home folder');
       if (!file) {
         const dir = join(homedir(), 'Downloads');
         file = join(await mkdir(dir, { recursive: true }).then(() => dir, () => homedir()), `insta-recap-wrapped-${w.year}.html`);

@@ -155,7 +155,7 @@ export function play(D, slides, { onExit, start, mini = false, els = null, clock
         ${D.hourly.map((h) => `<path d="${wedge(h.h, Math.max(3, ((R - r0) * h.all) / max))}" fill="${h.h === pk ? 'var(--ac)' : 'currentColor'}" fill-opacity="${h.h === pk ? 1 : 0.2 + 0.55 * (h.all / max)}" style="transform-origin:${cx}px ${cy}px" data-spoke="${h.h}"/>`).join('')}
         ${labels}
         <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - R + 2}" stroke="var(--ac)" stroke-width="2.5" stroke-linecap="round" style="transform-origin:${cx}px ${cy}px;transform:rotate(${peakDeg}deg)" data-hand/>
-        <circle cx="${cx}" cy="${cy}" r="${r0 - 8}" fill="var(--bg)"/>
+        <circle cx="${cx}" cy="${cy}" r="${Math.max(0, r0 - 8)}" fill="var(--bg)"/>
         <circle cx="${cx}" cy="${cy}" r="5" fill="var(--ac)"/>
         <text x="${cx}" y="${cy - 18}" text-anchor="middle" font-size="13" fill="currentColor" opacity=".82">at ${pk > 12 ? pk - 12 : pk || 12}${pk >= 12 ? 'pm' : 'am'}</text>
         <text x="${cx}" y="${cy + 24}" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ac)">${fmt(D.hourly[pk].all)}</text>`;

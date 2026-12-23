@@ -31,7 +31,11 @@ export function makeSource(entries, names = []) {
     resolve,
     text: (p) => entries.get(p).text(),
     async json(p) {
-      try { return JSON.parse(await entries.get(p).text()); } catch { return null; }
+      try {
+        const text = await entries.get(p).text();
+        if (text.length > 40_000_000) return null;
+        return JSON.parse(text);
+      } catch { return null; }
     },
     blob: (p) => entries.get(p)?.blob?.() ?? null,
     // all paths matching the first pattern group that matches anything
@@ -63,12 +67,17 @@ export async function zipSource(files) {
       skipped.push(f.name);
       continue;
     }
+    let total = 0;
+    let kept = 0;
     for (const e of list) {
       if (e.directory) continue;
       const name = String(e.filename || '');
       if (!name || name.includes('..') || name.startsWith('/') || name.includes('\\')) continue;
       const size = Number(e.uncompressedSize) || 0;
       if (size > 80 * 1024 * 1024) continue;
+      if (kept >= 200_000 || total + size > 2_000_000_000) continue;
+      total += size;
+      kept += 1;
       entries.set(name, {
         text: () => e.getData(new TextWriter('utf-8')),
         blob: () => e.getData(new BlobWriter(mimeOf(name))),
@@ -93,7 +102,9 @@ export async function isZip(file) {
 export function fileSource(items) {
   const entries = new Map();
   for (const { path, file } of items) {
-    entries.set(path, { text: () => file.text(), blob: () => Promise.resolve(file) });
+    const name = String(path || '');
+    if (!name || name.includes('..') || name.startsWith('/') || name.includes('\\')) continue;
+    entries.set(name, { text: () => file.text(), blob: () => Promise.resolve(file) });
   }
   return makeSource(entries, [items[0]?.path.split('/')[0] || 'folder']);
 }

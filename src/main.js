@@ -15,6 +15,7 @@ import { QUOTES } from './quotes.js';
 import { registerPWA } from './pwa.js';
 import { getAppStrip } from './getapp.js';
 import { notifyCard } from './notify.js';
+import { saveExportCache, clearExportCache } from './export-cache.js';
 
 registerPWA();
 trackClicks();
@@ -145,10 +146,13 @@ async function read({ files, items, source }) {
     step('open');
     if (source) src = source;
     else if (zips.length) {
+      await saveExportCache({ files: zips });
       try { src = await zipSource(zips); } catch (e) { console.error(e); return fail('zip', e?.message || e?.name); }
       if (src.skipped?.length) track('zip_part_skipped', { parts: zips.length, skipped: src.skipped.length });
     } else {
-      src = fileSource(items || files.map((file) => ({ path: file.name, file })));
+      const folderItems = items || files.map((file) => ({ path: file.webkitRelativePath || file.name, file }));
+      await saveExportCache({ items: folderItems });
+      src = fileSource(folderItems);
     }
     step('files');
     raw = await load(src, ({ step: s, done, total }) => {
@@ -226,7 +230,7 @@ function ready(years = []) {
   const explore = $('exploreReady');
   if (explore) {
     explore.hidden = !!D.fromLink;
-    explore.href = D.demo ? '/explore/?demo' : '/explore/';
+    explore.href = D.demo ? '/explore/?demo' : '/explore/?from=recap';
   }
   $('play').focus({ preventScroll: true });
   readyYears = years;
@@ -263,6 +267,7 @@ function cleanup() {
   stop?.(); stop = null;
   revokeMedia?.(); revokeMedia = null;
   raw = null; D = null;
+  clearExportCache();
 }
 
 // ---------- credits ----------

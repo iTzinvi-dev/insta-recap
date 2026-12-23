@@ -14,6 +14,7 @@ export function safeHttpUrl(value) {
   try {
     const u = new URL(String(value || ''));
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+    if (u.username || u.password) return '';
     return u.href;
   } catch { return ''; }
 }

@@ -42,6 +42,7 @@ function keysOf(sub) {
 }
 
 export async function onRequestPost({ request, env }) {
+  if (!env?.PUSH) return json({ error: 'unavailable' }, 503);
   if (!sameSite(request)) return json({ error: 'origin' }, 403);
   const b = await body(request);
   const sub = b?.subscription;
@@ -55,6 +56,7 @@ export async function onRequestPost({ request, env }) {
 }
 
 export async function onRequestDelete({ request, env }) {
+  if (!env?.PUSH) return json({ error: 'unavailable' }, 503);
   if (!sameSite(request)) return json({ error: 'origin' }, 403);
   const b = await body(request);
   const endpoint = pushEndpoint(b?.endpoint);
@@ -63,7 +65,10 @@ export async function onRequestDelete({ request, env }) {
   const key = await keyFor(endpoint);
   const stored = await env.PUSH.getWithMetadata(key);
   if (!stored?.metadata?.e) return json({ ok: true });
-  if (stored.metadata.a !== auth) return json({ error: 'not a push endpoint' }, 403);
+  const storedAuth = String(stored.metadata.a || '');
+  if (storedAuth.length !== auth.length) return json({ error: 'not a push endpoint' }, 403);
+  const enc = new TextEncoder();
+  if (!crypto.subtle.timingSafeEqual(enc.encode(storedAuth), enc.encode(auth))) return json({ error: 'not a push endpoint' }, 403);
   await env.PUSH.delete(key);
   return json({ ok: true });
 }
@@ -76,6 +81,7 @@ async function isOwner(request, token) {
 }
 
 export async function onRequestGet({ request, env }) {
+  if (!env?.PUSH) return new Response('Not found', { status: 404 });
   if (!(await isOwner(request, env.PUSH_ADMIN_TOKEN))) return new Response('Not found', { status: 404 });
   const subs = [];
   let cursor;
