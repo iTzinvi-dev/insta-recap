@@ -4,6 +4,7 @@
 // Original: https://github.com/journalismrelay/instagram-data-visualizer (MIT)
 
 import { fix } from '../ingest/text.js';
+import { estimateScroll } from '../ingest/scroll.js';
 
 const NOT = /(^|\/)(threads|message_requests|broadcast|past_instagram_insights|__MACOSX)\//;
 const sec = (t) => {
@@ -83,6 +84,32 @@ async function buildProfile(src) {
     website: text(info.Website?.value || ''),
     privateAccount: info['Private Account']?.value === 'True',
     profilePhoto: raw.profile_user?.[0]?.media_map_data?.['Profile Photo']?.uri || '',
+  };
+}
+
+function watchHref(item) {
+  const labeled = item?.label_values?.find((entry) => entry.label === 'URL')?.value;
+  return labeled || item?.string_list_data?.[0]?.href || item?.href || '';
+}
+
+function watchTs(item) {
+  const stamp = item?.timestamp || item?.string_list_data?.[0]?.timestamp
+    || Object.values(item?.string_map_data || {}).find((value) => value?.timestamp)?.timestamp;
+  return sec(stamp) * 1000;
+}
+
+async function buildWatched(src) {
+  const files = await readAll(src, /(^|\/)(videos_watched|reels_watched|reels_viewed)\.json$/);
+  const rows = [];
+  for (const raw of files) {
+    const list = Array.isArray(raw) ? raw : Object.values(raw || {}).find(Array.isArray) || [];
+    rows.push(...list);
+  }
+  const reels = rows.filter((item) => /instagram\.com\/reels?\//i.test(watchHref(item))).length;
+  return {
+    watched: rows.length,
+    reelsWatched: reels,
+    minutes: estimateScroll(rows.map(watchTs).filter(Boolean)).minutes,
   };
 }
 
@@ -404,6 +431,7 @@ async function buildAds(src) {
 export async function processExport(src, onProgress = () => {}) {
   const steps = [
     ['profile', buildProfile],
+    ['watched', buildWatched],
     ['likedPosts', buildLikedPosts],
     ['likedComments', buildLikedComments],
     ['storyLikes', buildStoryLikes],
@@ -436,6 +464,9 @@ export async function processExport(src, onProgress = () => {}) {
   const summary = {
     profile: results.profile,
     stats: {
+      reelsWatched: results.watched.reelsWatched || results.watched.watched,
+      videosWatched: results.watched.watched,
+      watchMinutes: results.watched.minutes,
       likedPosts: results.likedPosts.total,
       likedComments: results.likedComments.total,
       storyLikes: results.storyLikes.total,

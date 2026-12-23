@@ -32,6 +32,7 @@ export function runChecks(D) {
   if (D.unfollowMonths) check('unfollow months add up', sum(D.unfollowMonths) === (t.unfollowed || 0), `${sum(D.unfollowMonths)} vs ${t.unfollowed}`);
   if (D.replyChat) check('reply chat is one-to-one with real medians', !D.replyChat.group && D.replyChat.replyMe >= 0 && D.replyChat.replyThem >= 0 && D.replyChat.replyMe <= 6 * 36e5);
   check('reels sent within messages sent', t.reelsSent <= t.dmSent);
+  if (t.reelsWatched) check('reels watched within videos watched', t.reelsWatched <= t.watched, `${t.reelsWatched} vs ${t.watched}`);
   check('night share is a fraction', D.nightShare >= 0 && D.nightShare <= 1);
   check('peak hour is the busiest hour', !D.allEvents || D.hourly.every((h) => h.all <= D.hourly[D.peakHour].all));
   check('busiest message day matches the calendar', !D.busiestDmDay || D.busiestDmDay.n === Math.max(...D.dmDaily));
