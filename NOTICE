@@ -9,5 +9,10 @@ The explore dashboard is adapted from Instagram Data Visualizer
 (https://github.com/journalismrelay/instagram-data-visualizer), also MIT.
 See licenses/instagram-data-visualizer-MIT.txt.
 
+Scroll cards for watch time, distance, streaks, rewatches, topics and
+follow-backs are adapted from Scrollback
+(https://github.com/daredoole/scrollback), also MIT.
+See licenses/scrollback-MIT.txt.
+
 Modifications for this repository, including security hardening, are maintained
 by MD Abdullah Al Kawchar (https://github.com/iTzinvi-dev/insta-recap).

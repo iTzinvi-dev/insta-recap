@@ -27,14 +27,14 @@ const SITE = new URL(CREDITS.site).host;
 // encode made drawing cheaper; only the ratios matter. A busy card costs ten times a quiet one, so the
 // bar counts work done rather than frames done; otherwise it crawls through the heavy cards and races the light ones.
 const FRAME_COST = {
-  cover: 106, first: 58, likes: 30, clock: 26, year: 28, creators: 21, tags: 17, searches: 25, audience: 41,
+  cover: 106, first: 58, likes: 30, watched: 24, watchtime: 22, distance: 22, weekday: 24, streak: 22, rewatched: 22, clock: 26, year: 28, creators: 21, tags: 17, searches: 25, emoji: 22, topics: 22, followback: 22, audience: 41,
   inbox: 115, person: 69, timing: 29, language: 50, reels: 68, textage: 36, stories: 66, posts: 31, faces: 29,
   unfollows: 26, music: 30, algorithm: 19, type: 25, summary: 18, outro: 21,
 };
 const DEFAULT_COST = 60;
 
 // cards worth showing, best first; unless the viewer picks, the reel takes the first four they have, plus their type
-const PICKS = ['textage', 'clock', 'person', 'year', 'tags', 'likes', 'searches', 'creators', 'inbox', 'timing', 'language', 'reels', 'audience', 'stories', 'faces', 'music', 'posts', 'unfollows', 'algorithm', 'first'];
+const PICKS = ['textage', 'clock', 'person', 'year', 'tags', 'likes', 'watched', 'watchtime', 'searches', 'creators', 'inbox', 'timing', 'language', 'reels', 'audience', 'stories', 'faces', 'music', 'posts', 'unfollows', 'followback', 'algorithm', 'first'];
 const MIDDLE = 4;
 const MIN_PICKS = 5;           // fewer and it's barely a reel (or every card the viewer has, if that's fewer)
 const STORY_MAX = 60;          // seconds an Instagram story plays in one piece; longer videos are split into parts
@@ -42,8 +42,8 @@ const STORY_MAX = 60;          // seconds an Instagram story plays in one piece;
 const LOCKED = new Set(['cover', 'summary']);
 // what each card is called in the picker
 const NAMES = {
-  first: 'First moment', likes: 'Your likes', clock: 'Favourite hour', year: 'Loudest month', creators: 'Top creator',
-  tags: 'What you scrolled', searches: 'Searches', audience: 'What you watched', inbox: 'Messages sent',
+  first: 'First moment', likes: 'Your likes', watched: 'Videos watched', watchtime: 'Time scrolling', distance: 'Distance scrolled', weekday: 'Your weekday', streak: 'Days in a row', rewatched: 'Came back', clock: 'Favourite hour', year: 'Loudest month', creators: 'Top creator',
+  tags: 'What you scrolled', searches: 'Searches', emoji: 'Comment emoji', topics: 'Your topics', followback: 'Follow back', audience: 'Stories watched', inbox: 'Messages sent',
   person: 'Number one chat', timing: 'Reply speed', language: 'Your word', reels: 'Reels sent', textage: 'Texting age',
   stories: 'Stories', posts: 'Posts', faces: 'New faces', unfollows: 'Unfollows', music: 'Songs saved',
   algorithm: 'The algorithm', type: 'Your type',

@@ -12,7 +12,7 @@ export const DEFAULTS = {
   seed: 1, year: 2026, through: 365,       // the export covers Jan 1 .. day `through` of `year`
   username: 'test.account', name: 'Test Person', profile: true,
   likes: 3000, reelShare: 0.7, creators: 400, loyalShare: 0.02,
-  saved: 150, stories: 60, posts: 6, captions: true, comments: 40, storyViews: 1500, music: 4, searches: 8, ads: 12,
+  saved: 150, watched: 420, stories: 60, posts: 6, captions: true, comments: 40, storyViews: 1500, music: 4, searches: 8, ads: 12, topics: 6,
   followers: 300, newFollowers: 40, following: 400, newFollows: 60,
   unfollowed: 30, unfollowedFile: 'recently_unfollowed_profiles',
   threads: 30, dms: 8000, sentShare: 0.45, groups: 4, topShare: 0.12, topIsGroup: false, reelsInSent: 0.05, emojiRate: 0.25,
@@ -71,6 +71,16 @@ export function fakeExport(input = {}) {
   if (S.profile) put('personal_information/personal_information/personal_information.json', { profile_user: [{ string_map_data: { Username: { value: S.username }, Name: { value: mojibake(S.name) } } }] });
   if (S.likes) put('your_instagram_activity/likes/liked_posts.json', times(S.likes).map((t) => post(t)));
   if (S.saved) put('your_instagram_activity/saved/saved_posts.json', times(S.saved).map((t) => post(t, true)));
+  if (S.watched) {
+    const from = Math.max(0, days - 40);
+    const rows = Array.from({ length: S.watched }, (_, k) => {
+      const t = Math.floor((y0 + (from + Math.floor(r() * Math.max(1, days - from))) * dayMs + hour() * 36e5 + (k % 40) * 45e3) / 1000);
+      const reel = k < 8 ? 'rewatchdemo' : Math.floor(r() * 1e9).toString(36);
+      return { timestamp: t, label_values: [{ label: 'URL', value: `https://www.instagram.com/reel/${reel}/` }, { title: 'Owner', dict: [{ dict: [{ label: 'Username', value: creator() }] }] }] };
+    });
+    put('your_instagram_activity/ads_and_topics/videos_watched.json', rows);
+  }
+  if (S.topics) put('your_instagram_activity/ads_and_topics/your_topics.json', { label_values: [{ label: 'Topics', vec: Array.from({ length: S.topics }, (_, k) => ({ value: `Topic ${k + 1}` })) }] });
   if (S.storyViews) {
     const from = Math.max(0, days - 30);
     put('your_instagram_activity/story_interactions/stories_viewed.json', Array.from({ length: S.storyViews }, () => post(Math.floor((y0 + (from + Math.floor(r() * (days - from))) * dayMs + hour() * 36e5) / 1000))));

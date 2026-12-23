@@ -23,6 +23,7 @@ export function payloadOf(summary, { private: priv = false } = {}) {
     if (P.firstMessage) P.firstMessage.text = '';
     P.searches = [];
     P.places = [];
+    if (P.followBack) P.followBack.examples = [];
     P.profile.bio = '';
   }
   return P;

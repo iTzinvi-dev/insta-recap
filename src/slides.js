@@ -128,8 +128,82 @@ export const slides = [
       <div class="num">${count(D.totals.likes)}</div>
       <p class="p" data-a>times. ${per === 1 ? 'Every dot below is one of them' : `Every dot below is ${per} of them`}: about <b>${D.likesPerDay >= 1 ? `${Math.round(D.likesPerDay)} a day` : `${Math.round(D.likesPerDay * 7)} a week`}</b>${reels ? `, and ${pct(D.reelShare)} were reels` : ''}.</p>
       <div class="grow"><canvas class="fill" data-chart="dots"></canvas></div>
-      ${reels ? `<div class="legend" data-a><span style="--c:var(--ac)">${fmt(D.totals.reelsLiked)} reels</span><span style="--c:var(--fg)">${fmt(D.totals.postsLiked)} posts</span></div>` : ''}`;
+      ${reels ? `<div class="legend" data-a><span style="--c:var(--ac)">${fmt(D.totals.reelsLiked)} reels</span><span style="--c:var(--fg)">${fmt(D.totals.postsLiked)} posts</span></div>` : ''}
+      ${D.totals.saved || D.totals.comments ? `<div class="stats sm" data-a>${[[D.totals.saved, 'saved'], [D.totals.comments, 'comments']].filter(([n]) => n > 0).map(([n, l]) => `<div class="stat"><strong>${count(n)}</strong><span>${l}</span></div>`).join('')}</div>` : ''}`;
     },
+  },
+  {
+    id: 'watched', ch: 'The scroll', theme: 't-forest', dur: 8,
+    needs: (D) => (D.totals.watched || 0) >= 20,
+    html: (D) => {
+      const w = D.windows.watched?.days || D.days;
+      const partial = w < Math.min(D.days, 300) * 0.8;
+      const active = D.scroll?.watchDays || 0;
+      return `
+      <h2 class="h">${reveal('You watched')}</h2>
+      <div class="num">${count(D.totals.watched)}</div>
+      <p class="p" data-a>videos${partial ? ` in the ${fmt(w)} days Instagram kept` : ' this year'}.${active ? ` About <b>${fmt(D.totals.watched / Math.max(1, active))}</b> on each day you watched.` : ''} <span class="soft">Instagram only keeps a short watch history, so this is what the export still has.</span></p>`;
+    },
+  },
+  {
+    id: 'watchtime', ch: 'The scroll', theme: 't-night', dur: 8,
+    needs: (D) => (D.scroll?.minutes || 0) >= 5,
+    html: (D) => {
+      const mins = D.scroll.minutes;
+      const hours = mins >= 90;
+      const value = hours ? Math.round(mins / 60) : Math.round(mins);
+      return `
+      <p class="k" data-a>Estimated from the gaps between views</p>
+      <div class="num">${count(value)}</div>
+      <p class="p" data-a>${hours ? 'hours' : 'minutes'} of scrolling, give or take. ${D.scroll.sessions ? `${fmt(D.scroll.sessions)} separate sittings.` : ''}</p>`;
+    },
+  },
+  {
+    id: 'distance', ch: 'The scroll', theme: 't-yolk', dur: 8,
+    needs: (D) => (D.scroll?.meters || 0) >= 15,
+    html: (D) => {
+      const m = D.scroll.meters;
+      const km = m >= 1000;
+      return `
+      <h2 class="h">${reveal('Your thumb')}</h2>
+      <div class="num">${km ? (m / 1000).toFixed(m < 10000 ? 1 : 0) : count(m)}</div>
+      <p class="p" data-a>${km ? 'kilometres' : 'metres'} of scrolling, if each swipe is about one phone screen. That is ${fmt(D.totals.watched)} swipes.</p>`;
+    },
+  },
+  {
+    id: 'weekday', ch: 'The scroll', theme: 't-blush', dur: 8,
+    needs: (D) => (D.weekday || []).some((d) => d.n > 0) && D.allEvents >= 40,
+    html: (D) => {
+      const days = D.weekday;
+      const top = days.reduce((a, b) => (b.n > a.n ? b : a), days[0]);
+      const max = Math.max(1, ...days.map((d) => d.n));
+      const names = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
+      return `
+      <h2 class="h">${reveal(names[top.d] || top.d)}${reveal('was your day.')}</h2>
+      <div class="grow"></div>
+      <div class="weekbars" data-a>${days.map((d) => `<div class="${d.d === top.d ? 'pk' : ''}" data-rise style="height:${Math.max(6, (d.n / max) * 100)}%"><span>${esc(d.d)}</span></div>`).join('')}</div>
+      <div class="grow"></div>
+      <p class="p" data-a>${fmt(top.n)} of the things you did landed on ${esc(names[top.d] || top.d)}.</p>`;
+    },
+  },
+  {
+    id: 'streak', ch: 'The scroll', theme: 't-mint', dur: 8,
+    needs: (D) => (D.scroll?.streak?.days || 0) >= 3,
+    html: (D) => {
+      const s = D.scroll.streak;
+      return `
+      <p class="k" data-a>Days in a row</p>
+      <div class="num">${count(s.days)}</div>
+      <p class="p" data-a>without a gap, from <span class="mark">${esc(isoDay(s.start))}</span> to <span class="mark">${esc(isoDay(s.end))}</span>.</p>`;
+    },
+  },
+  {
+    id: 'rewatched', ch: 'The scroll', theme: 't-cobalt', dur: 8,
+    needs: (D) => (D.scroll?.rewatched?.visits || 0) >= 2,
+    html: (D) => `
+      <h2 class="h">${reveal('You came back')}</h2>
+      <div class="num">${count(D.scroll.rewatched.visits)}<span class="gen">×</span></div>
+      <p class="p" data-a>to the same reel. A new visit counts when you opened it again at least 30 minutes later.</p>`,
   },
   {
     id: 'clock', ch: 'The scroll', theme: 't-night', dur: 8,
@@ -149,7 +223,7 @@ export const slides = [
     html: (D) => `
       <h2 class="h">${reveal(`${esc(MONTHS_LONG[MONTHS.indexOf(D.peakMonth.m)])} was`)}${reveal('your loudest month.')}</h2>
       <div class="grow"><svg class="fill" data-chart="ridge" role="img" aria-label="Likes, messages, saves and stories by month"></svg></div>
-      <p class="p" data-a>Busiest single day: <span class="mark">${isoDay(D.busiestDay.date)}</span>. ${fmt(D.busiestDay.n)} ${D.busiestDay.n === 1 ? 'thing' : 'likes, messages, saves and stories'} in 24 hours.</p>`,
+      <p class="p" data-a>Busiest single day: <span class="mark">${isoDay(D.busiestDay.date)}</span>. ${fmt(D.busiestDay.n)} ${D.busiestDay.n === 1 ? 'thing' : 'likes, messages, saves and stories'} in 24 hours.${D.scroll?.longest ? ` Your longest scroll that year ran about <b>${fmt(D.scroll.longest.minutes)} min</b>, ${fmt(D.scroll.longest.videos)} videos.` : ''}</p>`,
   },
   {
     id: 'creators', ch: 'The scroll', theme: 't-paper', dur: 8,
@@ -165,7 +239,7 @@ export const slides = [
       <div class="grow"></div>
       <ol class="rank" data-a>${rest.map((r, i) => `<li><span class="n">${i + 2}</span><span class="lbl">@${esc(r.handle)}</span><span class="v">${fmt(r.count)}</span><span class="bar"><b data-grow style="width:${(r.count / max) * 100}%"></b></span></li>`).join('')}</ol>
       <div class="grow"></div>
-      <p class="p" data-a>${fmt(D.creators.distinctLiked)} different accounts got at least one like.${loyal && loyal.months >= 3 ? ` The most loyal: <span class="mark">@${esc(loyal.handle)}</span>, liked ${all ? 'every single month' : `in ${loyal.months} separate months`}.` : ''}</p>`;
+      <p class="p" data-a>${fmt(D.creators.distinctLiked)} different accounts got at least one like.${loyal && loyal.months >= 3 ? ` The most loyal: <span class="mark">@${esc(loyal.handle)}</span>, liked ${all ? 'every single month' : `in ${loyal.months} separate months`}.` : ''}${D.creators.watched?.[0] ? ` The account you watched most: <span class="mark">@${esc(D.creators.watched[0].handle)}</span>, ${fmt(D.creators.watched[0].count)} times.` : ''}</p>`;
     },
   },
   {
@@ -202,6 +276,41 @@ export const slides = [
       </div>
       <div class="grow"></div>
       <p class="p" data-a>${(() => { const shown = rest.length + 1, all = D.totals.searches ?? D.searches.length; return all > shown ? `The newest ${shown} of ${fmt(all)} searches this year.` : `Your ${shown} searches this year, newest first.`; })()}</p>`;
+    },
+  },
+  {
+    id: 'emoji', ch: 'The scroll', theme: 't-yolk', dur: 8,
+    needs: (D) => (D.emoji?.comments?.[0]?.count || 0) >= 8,
+    html: (D) => {
+      const top = D.emoji.comments[0];
+      const rest = D.emoji.comments.slice(1, 5);
+      return `
+      <p class="k" data-a>The emoji in your comments</p>
+      <div class="mega" data-fit>${stretch(esc(top.e))}</div>
+      <p class="p" data-a>showed up <b>${fmt(top.count)}</b> times.${rest.length ? ` Next: ${rest.map((x) => `${esc(x.e)} ${fmt(x.count)}`).join(' · ')}.` : ''}</p>`;
+    },
+  },
+  {
+    id: 'topics', ch: 'The scroll', theme: 't-paper', dur: 8,
+    needs: (D) => (D.topics || []).length >= 2,
+    html: (D) => {
+      const [first, ...rest] = D.topics;
+      return `
+      <h2 class="h">${reveal('Instagram thinks')}</h2>
+      <div class="mega" data-fit>${stretch(esc(first))}</div>
+      <p class="p" data-a>is one of your topics.${rest.length ? ` It also filed you under ${rest.slice(0, 6).map((t) => `<span class="mark">${esc(t)}</span>`).join(' ')}.` : ''}</p>`;
+    },
+  },
+  {
+    id: 'followback', ch: 'The scroll', theme: 't-forest', dur: 8,
+    needs: (D) => (D.followBack?.notBack || 0) >= 3 && (D.followBack?.following || 0) >= 5,
+    html: (D) => {
+      const f = D.followBack;
+      const names = (f.examples || []).filter(Boolean);
+      return `
+      <p class="k" data-a>Followed, not followed back</p>
+      <div class="num">${count(f.notBack)}</div>
+      <p class="p" data-a>of the ${fmt(f.following)} accounts you follow do not follow you. ${fmt(f.mutual)} follow you back.${names.length ? ` A few of them: ${names.map((h) => `<span class="mark">@${esc(h)}</span>`).join(' ')}.` : ''}</p>`;
     },
   },
   {
@@ -517,6 +626,8 @@ export const slides = [
       const t = D.totals;
       const cells = [
         t.likes && ['Liked', fmt(t.likes)],
+        t.watched && ['Videos watched', fmt(t.watched)],
+        D.scroll?.minutes >= 5 && ['Time scrolling', D.scroll.minutes >= 90 ? `${fmt(D.scroll.minutes / 60)} hr` : `${fmt(D.scroll.minutes)} min`],
         t.dmTotal && ['Messages', fmt(t.dmTotal)],
         D.textAge && D.textAge.top.length >= 2 && ['Texting age', `${D.textAge.age}<span class="gen">${esc(D.textAge.gen)}</span>`],
         t.stories && ['Stories posted', fmt(t.stories)],
