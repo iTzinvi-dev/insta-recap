@@ -78,7 +78,7 @@ export function sanitizeSummary(raw) {
   const totalsIn = obj(S.totals);
   const totals = {};
   for (const k of [
-    'likes', 'reelsLiked', 'postsLiked', 'watched', 'saved', 'storyViews', 'storyLikes',
+    'likes', 'reelsLiked', 'postsLiked', 'watched', 'reelsWatched', 'saved', 'storyViews', 'storyLikes',
     'emojiReactions', 'polls', 'quizzes', 'comments', 'likedComments', 'postsSeen', 'adsSeen',
     'linksOpened', 'stories', 'posts', 'musicSaved', 'searches', 'dmSent', 'dmReceived',
     'dmTotal', 'reelsSent', 'reelsReceived', 'threads', 'unfollowed', 'voiceNotes',

@@ -42,7 +42,7 @@ const STORY_MAX = 60;          // seconds an Instagram story plays in one piece;
 const LOCKED = new Set(['cover', 'summary']);
 // what each card is called in the picker
 const NAMES = {
-  first: 'First moment', likes: 'Your likes', watched: 'Videos watched', watchtime: 'Time scrolling', distance: 'Distance scrolled', weekday: 'Your weekday', streak: 'Days in a row', rewatched: 'Came back', clock: 'Favourite hour', year: 'Loudest month', creators: 'Top creator',
+  first: 'First moment', likes: 'Your likes', watched: 'Reels watched', watchtime: 'Hours watched', distance: 'Distance scrolled', weekday: 'Your weekday', streak: 'Days in a row', rewatched: 'Came back', clock: 'Favourite hour', year: 'Loudest month', creators: 'Top creator',
   tags: 'What you scrolled', searches: 'Searches', emoji: 'Comment emoji', topics: 'Your topics', followback: 'Follow back', audience: 'Stories watched', inbox: 'Messages sent',
   person: 'Number one chat', timing: 'Reply speed', language: 'Your word', reels: 'Reels sent', textage: 'Texting age',
   stories: 'Stories', posts: 'Posts', faces: 'New faces', unfollows: 'Unfollows', music: 'Songs saved',

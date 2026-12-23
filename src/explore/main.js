@@ -85,7 +85,13 @@ function renderList(container, items, render, moreBtn, searchEl, match) {
 }
 
 function statCards(stats) {
+  const watchHours = (stats.watchMinutes || 0) / 60;
+  const hours = stats.watchMinutes >= 90
+    ? `${watchHours < 100 && Math.round(watchHours * 10) / 10 !== Math.round(watchHours) ? Math.round(watchHours * 10) / 10 : Math.round(watchHours)} hr`
+    : stats.watchMinutes >= 5 ? `${Math.round(stats.watchMinutes)} min` : '';
   return [
+    [stats.reelsWatched || stats.videosWatched || '', stats.reelsWatched ? 'Reels watched' : 'Videos watched'],
+    [hours, 'Hours watched'],
     [stats.likedPosts, 'Posts liked'],
     [stats.commentsMade, 'Comments made'],
     [stats.postsMade, 'Posts made'],
@@ -98,7 +104,7 @@ function statCards(stats) {
     [stats.closeFriends, 'Close friends'],
     [stats.unfollowed, 'Unfollowed'],
     [stats.totalLikesGiven, 'Total likes given'],
-  ].map(([n, l]) => `<div class="ex-stat"><b>${fmtNumber(n)}</b><span>${l}</span></div>`).join('');
+  ].filter(([n, l]) => (l !== 'Reels watched' && l !== 'Videos watched' && l !== 'Hours watched') || (n !== '' && n != null && n !== 0)).map(([n, l]) => `<div class="ex-stat"><b>${typeof n === 'number' ? fmtNumber(n) : esc(n)}</b><span>${l}</span></div>`).join('');
 }
 
 function makeChart(id, data, color) {

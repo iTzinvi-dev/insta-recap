@@ -322,6 +322,7 @@ export function summarize(raw, { year, tz }) {
   for (const x of unfollowed) unfollowMonths[clock(tsOf(x)).mo]++;
 
   const reelsLiked = liked.filter((x) => hrefOf(x).includes('/reel/')).length;
+  const reelsWatched = watched.filter((x) => /instagram\.com\/reels?\//i.test(hrefOf(x))).length;
   const by = (items) => { const c = new Counter(); for (const x of items) { const o = owner(x); if (o) c.add(o); } return c; };
   const likedBy = by(liked), watchedBy = by(watched), savedBy = by(saved), storiesBy = by(storyViews), storyLikedBy = by(storyLikes);
   const tagFeed = new Counter(), tagSaved = new Counter();
@@ -507,7 +508,7 @@ export function summarize(raw, { year, tz }) {
     },
     totals: {
       likes: liked.length, reelsLiked, postsLiked: liked.length - reelsLiked,
-      watched: watched.length, saved: saved.length, storyViews: storyViews.length,
+      watched: watched.length, reelsWatched, saved: saved.length, storyViews: storyViews.length,
       storyLikes: storyLikes.length, emojiReactions: emojiReacts.length, polls: polls.length,
       quizzes: quizzes.length, comments: comments.length, likedComments: likedComments.length,
       postsSeen: postsViewed.length, adsSeen: adsViewed.length, linksOpened: links.length,

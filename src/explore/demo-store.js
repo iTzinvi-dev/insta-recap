@@ -40,6 +40,9 @@ export function demoExploreStore() {
         avatarSrc: D.profile.avatar,
       },
       stats: {
+        reelsWatched: D.totals.reelsWatched || D.totals.watched,
+        videosWatched: D.totals.watched,
+        watchMinutes: D.scroll?.minutes || 0,
         likedPosts: D.totals.postsLiked,
         likedComments: D.totals.likedComments,
         storyLikes: D.totals.storyLikes,

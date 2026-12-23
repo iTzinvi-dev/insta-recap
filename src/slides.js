@@ -18,6 +18,15 @@ const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 export const hourLabel = (h) => (h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`);
 const isoDay = (s) => { const [, m, d] = s.split('-').map(Number); return `${MONTHS_LONG[m - 1]} ${d}`; };
 const count = (n) => `<span data-count="${Math.round(n)}">${fmt(n)}</span>`;
+const watchNoun = (D) => ((D.totals.reelsWatched || 0) > 0 && D.totals.reelsWatched >= (D.totals.watched || 0) * 0.8 ? 'reels' : 'videos');
+const watchCount = (D) => (watchNoun(D) === 'reels' ? D.totals.reelsWatched : D.totals.watched) || 0;
+const hoursLabel = (mins) => {
+  if (mins < 90) return `${fmt(mins)} min`;
+  const hours = mins / 60;
+  const shown = hours < 100 && Math.round(hours * 10) / 10 !== Math.round(hours) ? Math.round(hours * 10) / 10 : Math.round(hours);
+  return `${shown} hr`;
+};
+const siteHost = () => (typeof location !== 'undefined' && location.host ? location.host : 'insta-recap');
 const reveal = (text, cls = '', attrs = '') => `<span class="reveal"><span class="${cls}"${attrs}>${text}</span></span>`;
 const stretch = (text, cls = '') => reveal(text, cls, ' data-stretch');
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -134,15 +143,18 @@ export const slides = [
   },
   {
     id: 'watched', ch: 'The scroll', theme: 't-forest', dur: 8,
-    needs: (D) => (D.totals.watched || 0) >= 20,
+    needs: (D) => watchCount(D) >= 20,
     html: (D) => {
       const w = D.windows.watched?.days || D.days;
       const partial = w < Math.min(D.days, 300) * 0.8;
       const active = D.scroll?.watchDays || 0;
+      const noun = watchNoun(D);
+      const n = watchCount(D);
+      const hours = D.scroll?.minutes >= 5 ? ` About <b>${hoursLabel(D.scroll.minutes)}</b>, give or take.` : '';
       return `
       <h2 class="h">${reveal('You watched')}</h2>
-      <div class="num">${count(D.totals.watched)}</div>
-      <p class="p" data-a>videos${partial ? ` in the ${fmt(w)} days Instagram kept` : ' this year'}.${active ? ` About <b>${fmt(D.totals.watched / Math.max(1, active))}</b> on each day you watched.` : ''} <span class="soft">Instagram only keeps a short watch history, so this is what the export still has.</span></p>`;
+      <div class="num">${count(n)}</div>
+      <p class="p" data-a>${noun}${partial ? ` in the ${fmt(w)} days Instagram kept` : ' this year'}.${active ? ` About <b>${fmt(n / Math.max(1, active))}</b> on each day you watched.` : ''}${hours} <span class="soft">Instagram only keeps a short watch history, so this is what the export still has.</span></p>`;
     },
   },
   {
@@ -151,11 +163,14 @@ export const slides = [
     html: (D) => {
       const mins = D.scroll.minutes;
       const hours = mins >= 90;
-      const value = hours ? Math.round(mins / 60) : Math.round(mins);
+      const rawHours = mins / 60;
+      const value = hours ? (rawHours < 100 && Math.round(rawHours * 10) / 10 !== Math.round(rawHours) ? Math.round(rawHours * 10) / 10 : Math.round(rawHours)) : Math.round(mins);
+      const figure = Number.isInteger(value) ? count(value) : `<span>${value}</span>`;
       return `
+      <h2 class="h">${reveal(watchNoun(D) === 'reels' ? 'Watching reels' : 'Watching videos')}</h2>
       <p class="k" data-a>Estimated from the gaps between views</p>
-      <div class="num">${count(value)}</div>
-      <p class="p" data-a>${hours ? 'hours' : 'minutes'} of scrolling, give or take. ${D.scroll.sessions ? `${fmt(D.scroll.sessions)} separate sittings.` : ''}</p>`;
+      <div class="num">${figure}</div>
+      <p class="p" data-a>${hours ? 'hours' : 'minutes'} watching ${watchNoun(D)}, give or take. ${D.scroll.sessions ? `${fmt(D.scroll.sessions)} separate sittings.` : ''}</p>`;
     },
   },
   {
@@ -167,7 +182,7 @@ export const slides = [
       return `
       <h2 class="h">${reveal('Your thumb')}</h2>
       <div class="num">${km ? (m / 1000).toFixed(m < 10000 ? 1 : 0) : count(m)}</div>
-      <p class="p" data-a>${km ? 'kilometres' : 'metres'} of scrolling, if each swipe is about one phone screen. That is ${fmt(D.totals.watched)} swipes.</p>`;
+      <p class="p" data-a>${km ? 'kilometres' : 'metres'} of scrolling, if each swipe is about one phone screen. That is ${fmt(watchCount(D))} swipes.</p>`;
     },
   },
   {
@@ -626,8 +641,8 @@ export const slides = [
       const t = D.totals;
       const cells = [
         t.likes && ['Liked', fmt(t.likes)],
-        t.watched && ['Videos watched', fmt(t.watched)],
-        D.scroll?.minutes >= 5 && ['Time scrolling', D.scroll.minutes >= 90 ? `${fmt(D.scroll.minutes / 60)} hr` : `${fmt(D.scroll.minutes)} min`],
+        watchCount(D) && [watchNoun(D) === 'reels' ? 'Reels watched' : 'Videos watched', fmt(watchCount(D))],
+        D.scroll?.minutes >= 5 && ['Hours watched', hoursLabel(D.scroll.minutes)],
         t.dmTotal && ['Messages', fmt(t.dmTotal)],
         D.textAge && D.textAge.top.length >= 2 && ['Texting age', `${D.textAge.age}<span class="gen">${esc(D.textAge.gen)}</span>`],
         t.stories && ['Stories posted', fmt(t.stories)],
@@ -643,7 +658,7 @@ export const slides = [
       const grid = cells.slice(0, Math.min(10, cells.length - (cells.length % 2)));   // 10 on tall screens; CSS drops the last row on short ones
       return `
       <div class="poster" id="poster" data-a>
-        <div class="pt"><div class="pt-l"><h2 class="h">Insta Recap<br><em>’${D.year % 100}</em></h2><span class="sig"><svg class="as-mark" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><circle cx="104" cy="92" r="56" fill="none" stroke="currentColor" stroke-width="30"/><g transform="translate(76 140.5) rotate(0)"><g stroke="var(--mark-gap, #f3efe6)" stroke-width="20" stroke-linejoin="round"><path d="M-5.35 -4.91L-25.83 24.21L-17.81 22.81L-16.41 30.83L4.07 1.71Z M-4.07 1.71L16.41 30.83L17.81 22.81L25.83 24.21L5.35 -4.91Z" fill="var(--mark-gap, #f3efe6)"/><path d="M0 -6.4C-10.24 -31.36 -36.48 -28.8 -35.2 -1.92C-34.24 19.84 -12.16 16.64 0 6.4Z M0 -6.4C10.24 -31.36 36.48 -28.8 35.2 -1.92C34.24 19.84 12.16 16.64 0 6.4Z" fill="var(--mark-gap, #f3efe6)"/><rect x="-9.28" y="-11.52" width="18.56" height="23.04" rx="5.44" fill="var(--mark-gap, #f3efe6)"/></g><path d="M-5.35 -4.91L-25.83 24.21L-17.81 22.81L-16.41 30.83L4.07 1.71Z M-4.07 1.71L16.41 30.83L17.81 22.81L25.83 24.21L5.35 -4.91Z" fill="var(--mark-bow, currentColor)"/><path d="M0 -6.4C-10.24 -31.36 -36.48 -28.8 -35.2 -1.92C-34.24 19.84 -12.16 16.64 0 6.4Z M0 -6.4C10.24 -31.36 36.48 -28.8 35.2 -1.92C34.24 19.84 12.16 16.64 0 6.4Z" fill="var(--mark-bow, currentColor)"/><path d="M-13.44 -4.48C-17.92 -16 -27.52 -14.72 -26.88 -2.56C-26.24 6.4 -18.56 5.76 -13.44 -4.48Z M13.44 -4.48C17.92 -16 27.52 -14.72 26.88 -2.56C26.24 6.4 18.56 5.76 13.44 -4.48Z" fill="var(--mark-gap, #f3efe6)"/><rect x="-9.28" y="-11.52" width="18.56" height="23.04" rx="5.44" fill="var(--mark-bow, currentColor)"/></g></svg>localhost:5180</span></div>${avatar(D)}</div>
+        <div class="pt"><div class="pt-l"><h2 class="h">Insta Recap<br><em>’${D.year % 100}</em></h2><span class="sig"><svg class="as-mark" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><circle cx="104" cy="92" r="56" fill="none" stroke="currentColor" stroke-width="30"/><g transform="translate(76 140.5) rotate(0)"><g stroke="var(--mark-gap, #f3efe6)" stroke-width="20" stroke-linejoin="round"><path d="M-5.35 -4.91L-25.83 24.21L-17.81 22.81L-16.41 30.83L4.07 1.71Z M-4.07 1.71L16.41 30.83L17.81 22.81L25.83 24.21L5.35 -4.91Z" fill="var(--mark-gap, #f3efe6)"/><path d="M0 -6.4C-10.24 -31.36 -36.48 -28.8 -35.2 -1.92C-34.24 19.84 -12.16 16.64 0 6.4Z M0 -6.4C10.24 -31.36 36.48 -28.8 35.2 -1.92C34.24 19.84 12.16 16.64 0 6.4Z" fill="var(--mark-gap, #f3efe6)"/><rect x="-9.28" y="-11.52" width="18.56" height="23.04" rx="5.44" fill="var(--mark-gap, #f3efe6)"/></g><path d="M-5.35 -4.91L-25.83 24.21L-17.81 22.81L-16.41 30.83L4.07 1.71Z M-4.07 1.71L16.41 30.83L17.81 22.81L25.83 24.21L5.35 -4.91Z" fill="var(--mark-bow, currentColor)"/><path d="M0 -6.4C-10.24 -31.36 -36.48 -28.8 -35.2 -1.92C-34.24 19.84 -12.16 16.64 0 6.4Z M0 -6.4C10.24 -31.36 36.48 -28.8 35.2 -1.92C34.24 19.84 12.16 16.64 0 6.4Z" fill="var(--mark-bow, currentColor)"/><path d="M-13.44 -4.48C-17.92 -16 -27.52 -14.72 -26.88 -2.56C-26.24 6.4 -18.56 5.76 -13.44 -4.48Z M13.44 -4.48C17.92 -16 27.52 -14.72 26.88 -2.56C26.24 6.4 18.56 5.76 13.44 -4.48Z" fill="var(--mark-gap, #f3efe6)"/><rect x="-9.28" y="-11.52" width="18.56" height="23.04" rx="5.44" fill="var(--mark-bow, currentColor)"/></g></svg>${esc(siteHost())}</span></div>${avatar(D)}</div>
         <div class="grid">${grid.map(([k, v]) => `<div><small>${k}</small><b data-fit>${v}</b></div>`).join('')}</div>
         <div><small class="lbl">Type</small><div class="h type-name">${esc(D.archetype.name)}</div></div>
         <div class="foot"><span>@${esc(D.profile.username)}</span><span>${D.dmDaily.length && D.silentDays === 0 ? 'Not one silent day' : D.days >= 360 ? `${D.year}` : `${D.days} days`}</span></div>

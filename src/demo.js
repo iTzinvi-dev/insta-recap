@@ -39,7 +39,7 @@ export function demoYear() {
     year, tz: 'UTC', days, partialLast: false,
     profile: { username: 'lena.marlow', name: 'Lena Marlow', bio: '', avatar: '/demo/avatar.jpg', followers: 612, following: 804, closeFriends: 14, newFollows: 96, newFollowers: 71 },
     totals: {
-      likes, reelsLiked: Math.round(likes * 0.73), postsLiked: likes - Math.round(likes * 0.73), watched: 1890, saved: sum(monthly.map((m) => m.saved)), storyViews: 4120,
+      likes, reelsLiked: Math.round(likes * 0.73), postsLiked: likes - Math.round(likes * 0.73), watched: 1890, reelsWatched: 1890, saved: sum(monthly.map((m) => m.saved)), storyViews: 4120,
       storyLikes: 310, emojiReactions: 48, polls: 21, quizzes: 3, comments: 186, likedComments: 240,
       postsSeen: 1200, adsSeen: 760, linksOpened: 44, stories: sum(storyMonths), posts: 9, musicSaved: 3, searches: 5,
       dmSent: sent, dmReceived: got, dmTotal, reelsSent: Math.round(sent * 0.2), reelsReceived: 2360, threads: 64, unfollowed: 31,
