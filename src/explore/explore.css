@@ -69,6 +69,8 @@ a { color: inherit; }
 .ex-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .ex-tags span { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; }
 .ex-more { margin-top: 12px; }
+.ex-contact { margin: 28px 20px 36px; color: var(--muted); }
+.ex-contact a { color: inherit; }
 input[type=search] { width: min(360px, 100%); margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); }
 .ex-modal { position: fixed; inset: 0; background: #14101188; display: grid; place-items: center; padding: 20px; }
 .ex-modal[hidden] { display: none; }

@@ -8,6 +8,6 @@ Only the live site, [localhost:5180](http://localhost:5180), its agent engine at
 
 ## Reporting a vulnerability
 
-Please don't open a public issue. Report it privately through [GitHub's security advisories](https://github.com/iTzinvi-dev/insta-recap/security/advisories/new) with steps to reproduce it. Don't include real export data: describe the file or make a fake one instead.
+Please don't open a public issue. Email [contact@itzinvi.tech](mailto:contact@itzinvi.tech) with steps to reproduce it. Don't include real export data: describe the file or make a fake one instead.
 
 Expect a reply within a week. Once it's fixed we'll credit you, unless you'd rather we didn't.
