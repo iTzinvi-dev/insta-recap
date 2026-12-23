@@ -1,0 +1,44 @@
+# Insta Recap is a single public page. Everyone, including search engines and
+# AI assistants, is welcome to crawl it. The rule for "*" covers every bot;
+# the named groups below only make that explicit for AI crawlers.
+
+User-agent: *
+Allow: /
+# Content signals (contentsignals.org): yes to search, to answering questions with
+# this content, and to training. Agents: start at /llms.txt or /SKILL.md.
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+
+# OpenAI (ChatGPT search, user-requested fetches, training)
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+Allow: /
+
+# Anthropic (Claude search, user-requested fetches, training)
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: ClaudeBot
+Allow: /
+
+# Perplexity
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+Allow: /
+
+# Google Gemini / AI grounding and Apple Intelligence
+User-agent: Google-Extended
+User-agent: Applebot
+User-agent: Applebot-Extended
+Allow: /
+
+# Microsoft Bing / Copilot, DuckDuckGo, Meta AI, Amazon, Mistral, Common Crawl
+User-agent: Bingbot
+User-agent: DuckAssistBot
+User-agent: meta-externalagent
+User-agent: meta-externalfetcher
+User-agent: Amazonbot
+User-agent: MistralAI-User
+User-agent: CCBot
+Allow: /
+
+Sitemap: http://localhost:5180/sitemap.xml

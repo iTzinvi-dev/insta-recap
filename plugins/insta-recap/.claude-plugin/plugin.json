@@ -1,0 +1,19 @@
+{
+  "name": "insta-recap",
+  "version": "1.2.1",
+  "description": "Make your Instagram Wrapped (a Spotify Wrapped-style year in review) from your own Instagram data export, on your machine. Nothing is uploaded.",
+  "author": {
+    "name": "MD Abdullah Al Kawchar",
+    "url": "https://github.com/iTzinvi-dev"
+  },
+  "homepage": "http://localhost:5180",
+  "repository": "https://github.com/iTzinvi-dev/insta-recap",
+  "license": "MIT",
+  "keywords": [
+    "instagram",
+    "wrapped",
+    "year-in-review",
+    "instagram-export",
+    "privacy"
+  ]
+}

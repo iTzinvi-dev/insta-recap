@@ -1,0 +1,12 @@
+{
+  "name": "insta-recap",
+  "description": "Insta Recap: an Instagram Wrapped made from your own Instagram data export, on your machine.",
+  "owner": { "name": "MD Abdullah Al Kawchar", "url": "https://github.com/iTzinvi-dev" },
+  "plugins": [
+    {
+      "name": "insta-recap",
+      "source": "./plugins/insta-recap",
+      "description": "Make your Instagram Wrapped (year in review) from your Instagram data export: /wrapped, an MCP server and a skill. Nothing is uploaded."
+    }
+  ]
+}

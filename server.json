@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.iTzinvi-dev/insta-recap",
+  "title": "Insta Recap: Instagram Wrapped",
+  "description": "Instagram Wrapped from your own data export, made on your machine. Nothing is uploaded.",
+  "websiteUrl": "http://localhost:5180",
+  "repository": {
+    "url": "https://github.com/iTzinvi-dev/insta-recap",
+    "source": "github"
+  },
+  "version": "1.2.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "insta-recap",
+      "version": "1.2.1",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }]
+    }
+  ]
+}

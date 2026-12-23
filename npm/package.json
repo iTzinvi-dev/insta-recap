@@ -1,0 +1,56 @@
+{
+  "name": "insta-recap",
+  "version": "1.2.1",
+  "description": "Instagram Wrapped from your own data export: a CLI, an MCP server for AI apps, and a library that parses Instagram exports. Runs on your machine; nothing reaches a server.",
+  "mcpName": "io.github.iTzinvi-dev/insta-recap",
+  "type": "module",
+  "bin": {
+    "insta-recap": "insta-recap.mjs"
+  },
+  "main": "index.mjs",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "insta-recap.mjs",
+    "index.mjs",
+    "index.d.ts",
+    "lib/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ai-agents",
+    "claude",
+    "cli",
+    "data-export",
+    "instagram",
+    "instagram-data",
+    "instagram-export",
+    "instagram-wrapped",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "parser",
+    "privacy",
+    "wrapped",
+    "year-in-review"
+  ],
+  "homepage": "http://localhost:5180",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iTzinvi-dev/insta-recap.git",
+    "directory": "npm"
+  },
+  "bugs": "https://github.com/iTzinvi-dev/insta-recap/issues",
+  "author": "MD Abdullah Al Kawchar (https://github.com/iTzinvi-dev)",
+  "license": "MIT"
+}

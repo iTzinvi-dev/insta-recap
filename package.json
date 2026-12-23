@@ -1,0 +1,45 @@
+{
+  "name": "insta-recap",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5180",
+    "build": "vite build && node scripts/mirrors.mjs && node scripts/engine.mjs",
+    "engine": "node scripts/engine.mjs",
+    "preview": "vite preview --port 5181",
+    "check": "node scripts/check.mjs",
+    "edge": "node scripts/edge.mjs",
+    "audit": "node scripts/audit.mjs",
+    "population": "node scripts/population.mjs",
+    "deploy": "npm run build && npx --yes wrangler pages deploy dist --project-name insta-recap --branch main",
+    "push:keys": "node scripts/push.mjs keys",
+    "push:send": "node scripts/push.mjs send",
+    "push:token": "node scripts/push.mjs token",
+    "push:count": "node scripts/push.mjs count",
+    "push:broadcast": "node scripts/push.mjs broadcast"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@zip.js/zip.js": "^2.25.1",
+    "chart.js": "^4.6.3",
+    "html-to-image": "1.11.11",
+    "mediabunny": "1.66.3",
+    "modern-screenshot": "4.7.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "linkedom": "^0.18.15",
+    "vite": "^6.0.5",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "license": "MIT",
+  "repository": "github:iTzinvi-dev/insta-recap",
+  "homepage": "https://github.com/iTzinvi-dev/insta-recap",
+  "overrides": {
+    "htmlparser2": "12.0.0",
+    "domutils": "4.1.2"
+  }
+}

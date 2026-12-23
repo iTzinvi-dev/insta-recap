@@ -1,0 +1,13 @@
+Insta Recap
+Copyright for the original Afterscroll code: (c) 2026 Salman Faraj
+Copyright for the Instagram Data Visualizer dashboard: (c) 2026 Journalism Relay Project
+
+This project is a fork of Afterscroll (https://github.com/salmanfaraj06/afterscroll),
+distributed under the MIT License. See LICENSE.
+
+The explore dashboard is adapted from Instagram Data Visualizer
+(https://github.com/journalismrelay/instagram-data-visualizer), also MIT.
+See licenses/instagram-data-visualizer-MIT.txt.
+
+Modifications for this repository, including security hardening, are maintained
+by MD Abdullah Al Kawchar (https://github.com/iTzinvi-dev/insta-recap).
