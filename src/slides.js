@@ -21,7 +21,7 @@ const count = (n) => `<span data-count="${Math.round(n)}">${fmt(n)}</span>`;
 const watchNoun = (D) => ((D.totals.reelsWatched || 0) > 0 && D.totals.reelsWatched >= (D.totals.watched || 0) * 0.8 ? 'reels' : 'videos');
 const watchCount = (D) => (watchNoun(D) === 'reels' ? D.totals.reelsWatched : D.totals.watched) || 0;
 const hoursLabel = (mins) => {
-  if (mins < 90) return `${fmt(mins)} min`;
+  if (mins < 90) return `${Math.round(mins * 10) / 10} min`;
   const hours = mins / 60;
   const shown = hours < 100 && Math.round(hours * 10) / 10 !== Math.round(hours) ? Math.round(hours * 10) / 10 : Math.round(hours);
   return `${shown} hr`;
@@ -138,7 +138,7 @@ export const slides = [
       <p class="p" data-a>times. ${per === 1 ? 'Every dot below is one of them' : `Every dot below is ${per} of them`}: about <b>${D.likesPerDay >= 1 ? `${Math.round(D.likesPerDay)} a day` : `${Math.round(D.likesPerDay * 7)} a week`}</b>${reels ? `, and ${pct(D.reelShare)} were reels` : ''}.</p>
       <div class="grow"><canvas class="fill" data-chart="dots"></canvas></div>
       ${reels ? `<div class="legend" data-a><span style="--c:var(--ac)">${fmt(D.totals.reelsLiked)} reels</span><span style="--c:var(--fg)">${fmt(D.totals.postsLiked)} posts</span></div>` : ''}
-      ${D.totals.saved || D.totals.comments ? `<div class="stats sm" data-a>${[[D.totals.saved, 'saved'], [D.totals.comments, 'comments']].filter(([n]) => n > 0).map(([n, l]) => `<div class="stat"><strong>${count(n)}</strong><span>${l}</span></div>`).join('')}</div>` : ''}`;
+      ${D.totals.saved || D.totals.comments || D.totals.reelsSent ? `<div class="stats sm" data-a>${[[D.totals.likes, 'likes'], [D.totals.saved, 'saved'], [D.totals.reelsSent, 'shared'], [D.totals.comments, 'comments']].filter(([n]) => n > 0).map(([n, l]) => `<div class="stat"><strong>${count(n)}</strong><span>${l}</span></div>`).join('')}</div>` : ''}`;
     },
   },
   {
@@ -164,13 +164,13 @@ export const slides = [
       const mins = D.scroll.minutes;
       const hours = mins >= 90;
       const rawHours = mins / 60;
-      const value = hours ? (rawHours < 100 && Math.round(rawHours * 10) / 10 !== Math.round(rawHours) ? Math.round(rawHours * 10) / 10 : Math.round(rawHours)) : Math.round(mins);
+      const value = hours ? (rawHours < 100 && Math.round(rawHours * 10) / 10 !== Math.round(rawHours) ? Math.round(rawHours * 10) / 10 : Math.round(rawHours)) : Math.round(mins * 10) / 10;
       const figure = Number.isInteger(value) ? count(value) : `<span>${value}</span>`;
       return `
       <h2 class="h">${reveal(watchNoun(D) === 'reels' ? 'Watching reels' : 'Watching videos')}</h2>
       <p class="k" data-a>Estimated from the gaps between views</p>
       <div class="num">${figure}</div>
-      <p class="p" data-a>${hours ? 'hours' : 'minutes'} watching ${watchNoun(D)}, give or take. ${D.scroll.sessions ? `${fmt(D.scroll.sessions)} separate sittings.` : ''}</p>`;
+      <p class="p" data-a>${hours ? 'hours' : 'minutes'} watching ${watchNoun(D)}, give or take. ${D.scroll.sessions ? `${fmt(D.scroll.sessions)} separate sittings.` : ''}${D.scroll.longest ? ` Longest sitting: ${fmt(D.scroll.longest.videos)} videos, about ${fmt(D.scroll.longest.minutes)} min.` : ''}${D.scroll.peakHour != null ? ` You watched most at <b>${hourLabel(D.scroll.peakHour)}</b>` : ''}${D.scroll.peakWeekday ? `, mostly on <b>${esc(D.scroll.peakWeekday)}</b>` : ''}${D.scroll.peakMonth ? `, and <b>${esc(D.scroll.peakMonth)}</b> was the busiest month` : ''}${D.scroll.busiestDay ? `. Busiest watch day: ${esc(isoDay(D.scroll.busiestDay.date))}, ${fmt(D.scroll.busiestDay.n)} views` : ''}.</p>`;
     },
   },
   {
@@ -242,19 +242,21 @@ export const slides = [
   },
   {
     id: 'creators', ch: 'The scroll', theme: 't-paper', dur: 8,
-    needs: (D) => D.creators.liked.length >= 3 && D.creators.liked[0].count >= 3,
+    needs: (D) => (D.creators.watched?.length >= 1 && D.creators.watched[0].count >= 3) || (D.creators.liked.length >= 3 && D.creators.liked[0].count >= 3),
     html: (D) => {
-      const [first, ...rest] = D.creators.liked.slice(0, 6);
+      const watchedTop = D.creators.watched?.[0]?.count >= 3;
+      const ranked = watchedTop ? D.creators.watched : D.creators.liked;
+      const [first, ...rest] = ranked.slice(0, 6);
       const max = rest[0]?.count || 1;
       const loyal = D.creators.loyal;
       const all = loyal && loyal.months >= D.monthly.length;
       return `
-      <h2 class="h wide" data-fit>${stretch(`@${esc(first.handle)}`)}</h2>
-      <p class="p" data-a>had your double tap <b>${fmt(first.count)} times</b>, more than any other account.</p>
+      <h2 class="h wide handle" data-fit>${stretch(`@${esc(first.handle)}`)}</h2>
+      <p class="p" data-a>${watchedTop ? `you watched <b>${fmt(first.count)} times</b>, more than any other account.` : `had your double tap <b>${fmt(first.count)} times</b>, more than any other account.`}</p>
       <div class="grow"></div>
       <ol class="rank" data-a>${rest.map((r, i) => `<li><span class="n">${i + 2}</span><span class="lbl">@${esc(r.handle)}</span><span class="v">${fmt(r.count)}</span><span class="bar"><b data-grow style="width:${(r.count / max) * 100}%"></b></span></li>`).join('')}</ol>
       <div class="grow"></div>
-      <p class="p" data-a>${fmt(D.creators.distinctLiked)} different accounts got at least one like.${loyal && loyal.months >= 3 ? ` The most loyal: <span class="mark">@${esc(loyal.handle)}</span>, liked ${all ? 'every single month' : `in ${loyal.months} separate months`}.` : ''}${D.creators.watched?.[0] ? ` The account you watched most: <span class="mark">@${esc(D.creators.watched[0].handle)}</span>, ${fmt(D.creators.watched[0].count)} times.` : ''}</p>`;
+      <p class="p" data-a>${watchedTop && D.creators.liked[0] ? `Most liked: <span class="mark">@${esc(D.creators.liked[0].handle)}</span>, ${fmt(D.creators.liked[0].count)} times. ` : ''}${fmt(D.creators.distinctLiked)} different accounts got at least one like.${loyal && loyal.months >= 3 ? ` The most loyal: <span class="mark">@${esc(loyal.handle)}</span>, liked ${all ? 'every single month' : `in ${loyal.months} separate months`}.` : ''}</p>`;
     },
   },
   {
@@ -279,23 +281,24 @@ export const slides = [
   },
   {
     id: 'searches', ch: 'The scroll', theme: 't-blush', dur: 8,
-    needs: (D) => D.searchCard,
+    needs: (D) => (D.topSearches || []).length >= 1 && (D.totals.searches || 0) >= 1,
     html: (D) => {
-      const [q, ...rest] = D.searchesClean.slice(0, 6);
+      const ranked = D.topSearches || [];
+      const [q, ...rest] = ranked.slice(0, 6);
       return `
       <h2 class="h">${reveal('What you asked')}${reveal('the search bar')}</h2>
       <div class="grow"></div>
       <div class="search" data-scene="search" data-a>
-        <div class="search-bar">${ICONS.search}<span class="typed" data-text="${esc(q)}">${esc(q)}</span><i class="caret" aria-hidden="true"></i></div>
-        <ol class="history">${rest.map((x) => `<li>${ICONS.clock}<span>${esc(x)}</span></li>`).join('')}</ol>
+        <div class="search-bar">${ICONS.search}<span class="typed" data-text="${esc(q.q)}">${esc(q.q)}</span><i class="caret" aria-hidden="true"></i></div>
+        <ol class="history">${rest.map((x) => `<li>${ICONS.clock}<span>${esc(x.q)} · ${fmt(x.count)}</span></li>`).join('')}</ol>
       </div>
       <div class="grow"></div>
-      <p class="p" data-a>${(() => { const shown = rest.length + 1, all = D.totals.searches ?? D.searches.length; return all > shown ? `The newest ${shown} of ${fmt(all)} searches this year.` : `Your ${shown} searches this year, newest first.`; })()}</p>`;
+      <p class="p" data-a>${esc(q.q)} was your top search, <b>${fmt(q.count)}</b> ${q.count === 1 ? 'time' : 'times'}. Showing the top ${fmt(rest.length + 1)} of ${fmt(D.totals.searches)} searches.</p>`;
     },
   },
   {
     id: 'emoji', ch: 'The scroll', theme: 't-yolk', dur: 8,
-    needs: (D) => (D.emoji?.comments?.[0]?.count || 0) >= 8,
+    needs: (D) => (D.emoji?.comments?.[0]?.count || 0) >= 1,
     html: (D) => {
       const top = D.emoji.comments[0];
       const rest = D.emoji.comments.slice(1, 5);
@@ -643,16 +646,17 @@ export const slides = [
         t.likes && ['Liked', fmt(t.likes)],
         watchCount(D) && [watchNoun(D) === 'reels' ? 'Reels watched' : 'Videos watched', fmt(watchCount(D))],
         D.scroll?.minutes >= 5 && ['Hours watched', hoursLabel(D.scroll.minutes)],
+        t.saved && ['Saved for later', fmt(t.saved)],
+        t.reelsSent && ['Reels shared', fmt(t.reelsSent)],
+        t.comments && ['Comments', fmt(t.comments)],
+        (D.creators.watched?.[0] || D.creators.liked[0]) && ['Top creator', `@${esc((D.creators.watched?.[0] || D.creators.liked[0]).handle)}`],
         t.dmTotal && ['Messages', fmt(t.dmTotal)],
         D.textAge && D.textAge.top.length >= 2 && ['Texting age', `${D.textAge.age}<span class="gen">${esc(D.textAge.gen)}</span>`],
         t.stories && ['Stories posted', fmt(t.stories)],
-        t.saved && ['Saved for later', fmt(t.saved)],
         D.allEvents >= 100 && ['Peak hour', hourLabel(D.peakHour)],
         D.emoji.dm[0] && ['Emoji', `${esc(D.emoji.dm[0].e)} ×${fmt(D.emoji.dm[0].count)}`],
-        D.creators.liked[0] && ['Top creator', `@${esc(D.creators.liked[0].handle)}`],
         D.words[0] && ['Most-typed word', esc(D.words[0].w)],
         t.posts && ['Posts', fmt(t.posts)],
-        t.comments && ['Comments', fmt(t.comments)],
         D.profile.followers && ['Followers', fmt(D.profile.followers)],
       ].filter(Boolean);
       const grid = cells.slice(0, Math.min(10, cells.length - (cells.length % 2)));   // 10 on tall screens; CSS drops the last row on short ones

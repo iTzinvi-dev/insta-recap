@@ -88,8 +88,8 @@ async function buildProfile(src) {
 }
 
 function watchHref(item) {
-  const labeled = item?.label_values?.find((entry) => entry.label === 'URL')?.value;
-  return labeled || item?.string_list_data?.[0]?.href || item?.href || '';
+  const labeled = item?.label_values?.find((entry) => entry.label === 'URL');
+  return labeled?.href || labeled?.value || item?.string_list_data?.[0]?.href || item?.href || '';
 }
 
 function watchTs(item) {
@@ -114,8 +114,8 @@ async function buildWatched(src) {
 }
 
 async function buildLikedPosts(src) {
-  const raw = await readOne(src, /(^|\/)liked_posts\.json$/);
-  const arr = Array.isArray(raw) ? raw : [];
+  const files = await readAll(src, /(^|\/)(liked_posts|liked_reels)\.json$/);
+  const arr = files.flatMap((raw) => (Array.isArray(raw) ? raw : []));
   return pack(arr.map((item) => ({
     ts: sec(item.timestamp),
     url: urlFrom(item),
@@ -270,8 +270,8 @@ async function buildArchivedPosts(src) {
 }
 
 async function buildSavedPosts(src) {
-  const raw = await readOne(src, /(^|\/)saved_posts\.json$/);
-  const rows = Array.isArray(raw) ? raw : (raw?.saved_saved_media || []);
+  const files = await readAll(src, /(^|\/)(saved_posts|saved_reels)\.json$/);
+  const rows = files.flatMap((raw) => (Array.isArray(raw) ? raw : (raw?.saved_saved_media || [])));
   const items = rows.map((s) => {
     const smd = s.string_map_data?.['Saved on'] || {};
     return { ts: sec(smd.timestamp || s.timestamp), url: smd.href || urlFrom(s), owner: text(s.title || ownerFrom(s) || '') };

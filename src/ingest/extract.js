@@ -45,7 +45,7 @@ const FILES = {
   comments: F('(post_comments(_\\d+)?|reels_comments|comments)\\.json'),
   stories: F('media/stories\\.json', 'stories\\.json'),
   posts: F('media/posts(_\\d+)?\\.json', 'posts_\\d+\\.json'),
-  searches: F('word_or_phrase_searches\\.json', 'keyword_searches\\.json'),
+  searches: F('word_or_phrase_searches\\.json', 'keyword_searches\\.json', 'account_searches\\.json', 'profile_searches\\.json'),
   adCategories: F('other_categories_used_to_reach_you\\.json', 'ads_interests\\.json'),
   places: F('locations_of_interest\\.json'),
   links: F('link_history\\.json'),
@@ -83,7 +83,8 @@ const lv = (x, label) => {
 };
 const smd = (x, key) => fix(x?.string_map_data?.[key]?.value ?? '');
 function hrefOf(x) {
-  const u = lv(x, 'URL') || x?.string_list_data?.[0]?.href || x?.href;
+  const labeled = (x?.label_values || []).find((it) => it.label === 'URL');
+  const u = labeled?.href || labeled?.value || lv(x, 'URL') || x?.string_list_data?.[0]?.href || x?.href;
   if (u) return u;
   for (const v of Object.values(x?.string_map_data || {})) if (v?.href) return v.href;
   return '';
@@ -172,7 +173,10 @@ export async function load(src, progress = () => {}) {
   let k = 0;
   for (const key of keys) {
     progress({ step: 'files', done: k++, total: keys.length });
-    const paths = src.find(FILES[key], NOT_HERE);
+    // liked_posts and liked_reels can both be present. find() stops at the first name, so list files are gathered from every matching name.
+    const paths = key === 'profile' || key === 'adCategories' || key === 'places' || key === 'topics'
+      ? src.find(FILES[key], NOT_HERE)
+      : [...new Set(FILES[key].flatMap((re) => src.paths.filter((p) => re.test(p) && !NOT_HERE.test(p))))].sort();
     if (key === 'profile' || key === 'adCategories' || key === 'places' || key === 'topics') {
       raw[key] = paths.length ? await src.json(paths[0]) : null;
     } else {
@@ -443,7 +447,9 @@ export function summarize(raw, { year, tz }) {
 
   // discovery and the ad profile
   const newest = (a, b) => tsOf(b) - tsOf(a);
-  const searches = (raw.searches || []).filter((x) => !tsOf(x) || inYear(tsOf(x))).sort(newest).map((x) => smd(x, 'Search') || lv(x, 'Search') || fix(Object.values(x?.string_map_data || {})[0]?.value || '')).filter(Boolean);
+  const searches = (raw.searches || []).filter((x) => !tsOf(x) || inYear(tsOf(x))).sort(newest).map((x) => smd(x, 'Search') || lv(x, 'Search') || fix(x?.title || Object.values(x?.string_map_data || {})[0]?.value || '')).filter(Boolean);
+  const searchCounts = new Counter();
+  for (const q of searches) searchCounts.add(q.toLowerCase());
   for (const x of raw.tagSearches || []) {
     if (tsOf(x) && !inYear(tsOf(x))) continue;
     const tag = (smd(x, 'Search') || lv(x, 'Search') || owner(x) || '').replace(/^#/, '').toLowerCase();
@@ -454,6 +460,16 @@ export function summarize(raw, { year, tz }) {
   const scroll = estimateScroll(watchTimes);
   const rewatched = mostRewatched(watched.map((x) => ({ t: tsOf(x), url: hrefOf(x) })));
   const watchDays = watchTimes.map((t) => dayKey(clock(t)));
+  const watchHour = new Array(24).fill(0), watchWeek = new Array(7).fill(0), watchMonth = new Array(12).fill(0);
+  const watchDaily = new Counter();
+  for (const t of watchTimes) {
+    const c = clock(t);
+    watchHour[c.h]++; watchWeek[c.wd]++; watchMonth[c.mo]++; watchDaily.add(dayKey(c));
+  }
+  const peakWatchHour = watchTimes.length ? watchHour.indexOf(Math.max(...watchHour)) : null;
+  const peakWatchWeekday = watchTimes.length ? WD[watchWeek.indexOf(Math.max(...watchWeek))] : null;
+  const peakWatchMonth = watchTimes.length ? MONTHS[watchMonth.indexOf(Math.max(...watchMonth))] : null;
+  const busiestWatch = [...watchDaily].sort((a, b) => b[1] - a[1])[0];
   const scrollStreak = longestStreak(watchDays.length ? watchDays : [...daily.keys()]);
   const backs = followBack(followers, following, handleOf);
   const music = (raw.savedMusic || []).filter((x) => inYear(tsOf(x))).sort(newest).map((x) => ({ title: lv(x, 'Title'), artist: lv(x, 'Artist').replace(/;/g, ', ') })).filter((x) => x.title);
@@ -549,6 +565,7 @@ export function summarize(raw, { year, tz }) {
     storyMonths,
     unfollowMonths,
     searches: searches.slice(0, 10),
+    topSearches: searchCounts.top(8, 'q'),
     music: music.slice(0, 8),
     adCategories, places, topics,
     scroll: {
@@ -559,6 +576,11 @@ export function summarize(raw, { year, tz }) {
       streak: scrollStreak,
       rewatched,
       watchDays: new Set(watchDays).size,
+      peakHour: peakWatchHour,
+      peakWeekday: peakWatchWeekday,
+      peakMonth: peakWatchMonth,
+      busiestDay: busiestWatch ? { date: busiestWatch[0], n: busiestWatch[1] } : null,
+      weekday: watchWeek.map((n, k) => ({ d: WD[k], n })),
     },
     followBack: backs,
     linkDomains: linkDomains.top(5, 'd'),
