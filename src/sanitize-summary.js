@@ -182,6 +182,7 @@ export function sanitizeSummary(raw) {
     storyMonths: nums(S.storyMonths, 12, 12).slice(0, 12),
     unfollowMonths: S.unfollowMonths ? nums(S.unfollowMonths, 12, 12).slice(0, 12) : null,
     searches: arr(S.searches, 10).map((s) => str(s, 80)),
+    topSearches: namedCount(S.topSearches, 'q', 8),
     topics: arr(S.topics, 12).map((t) => str(t, 80)).filter(Boolean),
     scroll: (() => {
       const s = obj(S.scroll);
@@ -193,6 +194,10 @@ export function sanitizeSummary(raw) {
         meters: Math.max(0, num(s.meters)),
         sessions: Math.max(0, int(s.sessions)),
         watchDays: Math.max(0, int(s.watchDays)),
+        peakHour: s.peakHour == null ? null : Math.max(0, Math.min(23, int(s.peakHour))),
+        peakWeekday: str(s.peakWeekday, 8),
+        peakMonth: str(s.peakMonth, 8),
+        busiestDay: s.busiestDay && typeof s.busiestDay === 'object' ? { date: str(s.busiestDay.date, 20), n: Math.max(0, int(s.busiestDay.n)) } : null,
         longest: longest ? { videos: Math.max(0, int(longest.videos)), minutes: Math.max(0, int(longest.minutes)) } : null,
         streak: streak ? { days: Math.max(0, int(streak.days)), start: str(streak.start, 20), end: str(streak.end, 20) } : null,
         rewatched: rewatched ? { visits: Math.max(0, int(rewatched.visits)), id: str(rewatched.id, 40) } : null,
